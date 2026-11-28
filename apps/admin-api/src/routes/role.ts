@@ -5,7 +5,7 @@ import {
   setRolePermissionsWithAudit,
   updateRoleWithAudit,
 } from '@yongstack/admin-roles'
-import { type RoleWithPermissions } from '@yongstack/rbac'
+import { listPermissions, listRoles, type RoleWithPermissions } from '@yongstack/rbac'
 import {
   CreateRoleInputSchema,
   SetRolePermissionsInputSchema,
@@ -27,6 +27,17 @@ const RoleResponseSchema = t.Object({
   description: t.Union([t.String(), t.Null()]),
   isSystem: t.Boolean(),
   permissions: t.Array(t.String()),
+})
+
+const RoleListResponseSchema = t.Object({ items: t.Array(RoleResponseSchema) })
+
+const PermissionListResponseSchema = t.Object({
+  items: t.Array(
+    t.Object({
+      code: t.String(),
+      description: t.Union([t.String(), t.Null()]),
+    }),
+  ),
 })
 
 function toRoleResponse(role: RoleWithPermissions) {
@@ -212,6 +223,50 @@ export function createRoleRoutes(plugins: AdminPlugins) {
           summary: '删除角色',
           description:
             '删除自定义角色；系统角色/仍有用户使用的角色不可删除。\n\n- 需要 roles:write 权限',
+        },
+      },
+    )
+    .get(
+      '/roles',
+      async ({ session, db, i18n }) => {
+        if (!hasPermission(session, 'roles:read')) {
+          return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
+        }
+        return { items: await listRoles(db) }
+      },
+      {
+        isAdmin: true,
+        response: {
+          200: RoleListResponseSchema,
+          401: ErrorResponse,
+          403: ErrorResponse,
+        },
+        detail: {
+          tags: ['Admin/Roles'],
+          summary: '角色列表',
+          description: '角色及其权限集合。\n\n- 需要 roles:read 权限',
+        },
+      },
+    )
+    .get(
+      '/permissions',
+      async ({ session, db, i18n }) => {
+        if (!hasPermission(session, 'roles:read')) {
+          return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
+        }
+        return { items: await listPermissions(db) }
+      },
+      {
+        isAdmin: true,
+        response: {
+          200: PermissionListResponseSchema,
+          401: ErrorResponse,
+          403: ErrorResponse,
+        },
+        detail: {
+          tags: ['Admin/Roles'],
+          summary: '权限列表',
+          description: '全部权限码。\n\n- 需要 roles:read 权限',
         },
       },
     )

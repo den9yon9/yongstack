@@ -1,32 +1,16 @@
 import { Type } from '@sinclair/typebox'
-import { getUserWithRoles, listUsersWithRoles, updateUserAccess } from '@yongstack/admin-users'
-import { recordAudit, withAudit } from '@yongstack/audit'
-import { listPermissions, listRoles } from '@yongstack/rbac'
+import {
+  getUserWithRoles,
+  listUsersWithRoles,
+  recordUserSessionsRevokedAudit,
+  updateUserAccessWithAudit,
+} from '@yongstack/admin-users'
 import { hasPermission } from '@yongstack/session'
 import { assertNever, ErrorResponse, requestMeta } from '@yongstack/shared'
 import * as UserModel from '@yongstack/user/model'
 import { Elysia, status } from 'elysia'
 
 import { type AdminPlugins } from '../plugins'
-
-const RoleSchema = Type.Object({
-  code: Type.String(),
-  name: Type.String(),
-  description: Type.Union([Type.String(), Type.Null()]),
-  isSystem: Type.Boolean(),
-  permissions: Type.Array(Type.String()),
-})
-
-const RoleListResponseSchema = Type.Object({ items: Type.Array(RoleSchema) })
-
-const PermissionListResponseSchema = Type.Object({
-  items: Type.Array(
-    Type.Object({
-      code: Type.String(),
-      description: Type.Union([Type.String(), Type.Null()]),
-    }),
-  ),
-})
 
 export function createUserRoutes(plugins: AdminPlugins) {
   return new Elysia({ name: 'user-admin', prefix: '/admin' })
@@ -97,17 +81,12 @@ export function createUserRoutes(plugins: AdminPlugins) {
         if (!hasPermission(session, 'users:write')) {
           return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
         }
-        const result = await withAudit(
+        const result = await updateUserAccessWithAudit(
+          params.id,
+          body,
+          session.userId,
           db,
-          {
-            actorId: session.userId,
-            action: 'admin.user.update',
-            targetType: 'user',
-            targetId: params.id,
-            diff: { patch: body },
-            ...requestMeta(request, { trustProxy: plugins.trustProxy }),
-          },
-          (tx) => updateUserAccess(params.id, body, session.userId, tx),
+          requestMeta(request, { trustProxy: plugins.trustProxy }),
         )
         if (result.isErr()) {
           switch (result.error) {
@@ -166,15 +145,11 @@ export function createUserRoutes(plugins: AdminPlugins) {
           })
         }
         await sessionStore.destroyAllForUser(params.id)
-        await recordAudit(
-          {
-            actorId: session.userId,
-            action: 'admin.user.sessions_revoked',
-            targetType: 'user',
-            targetId: params.id,
-            ...requestMeta(request, { trustProxy: plugins.trustProxy }),
-          },
+        await recordUserSessionsRevokedAudit(
+          params.id,
+          session.userId,
           db,
+          requestMeta(request, { trustProxy: plugins.trustProxy }),
         )
         return status(204)
       },
@@ -186,50 +161,6 @@ export function createUserRoutes(plugins: AdminPlugins) {
           tags: ['Admin/Users'],
           summary: '撤销用户全部会话',
           description: '踢出指定用户的全部设备。\n\n- 需要 users:write 权限',
-        },
-      },
-    )
-    .get(
-      '/roles',
-      async ({ session, db, i18n }) => {
-        if (!hasPermission(session, 'roles:read')) {
-          return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
-        }
-        return { items: await listRoles(db) }
-      },
-      {
-        isAdmin: true,
-        response: {
-          200: RoleListResponseSchema,
-          401: ErrorResponse,
-          403: ErrorResponse,
-        },
-        detail: {
-          tags: ['Admin/Roles'],
-          summary: '角色列表',
-          description: '角色及其权限集合。\n\n- 需要 roles:read 权限',
-        },
-      },
-    )
-    .get(
-      '/permissions',
-      async ({ session, db, i18n }) => {
-        if (!hasPermission(session, 'roles:read')) {
-          return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
-        }
-        return { items: await listPermissions(db) }
-      },
-      {
-        isAdmin: true,
-        response: {
-          200: PermissionListResponseSchema,
-          401: ErrorResponse,
-          403: ErrorResponse,
-        },
-        detail: {
-          tags: ['Admin/Roles'],
-          summary: '权限列表',
-          description: '全部权限码。\n\n- 需要 roles:read 权限',
         },
       },
     )

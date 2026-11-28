@@ -1,10 +1,8 @@
-import { recordAudit, withAudit } from '@yongstack/audit'
 import {
-  getOutboxStats,
-  listOutboxEvents,
-  replayFailedOutboxEvents,
-  replayOutboxEvent,
-} from '@yongstack/outbox'
+  replayFailedOutboxEventsWithAudit,
+  replayOutboxEventWithAudit,
+} from '@yongstack/admin-outbox'
+import { getOutboxStats, listOutboxEvents } from '@yongstack/outbox'
 import * as OutboxModel from '@yongstack/outbox/model'
 import { hasPermission } from '@yongstack/session'
 import { assertNever, ErrorResponse, requestMeta } from '@yongstack/shared'
@@ -74,18 +72,14 @@ export function createOutboxRoutes(plugins: AdminPlugins) {
           return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
         }
         const limit = query.limit ?? 100
-        const replayed = await replayFailedOutboxEvents(db, limit)
-        await recordAudit(
-          {
-            actorId: session.userId,
-            action: 'admin.outbox.bulk_replay',
-            targetType: 'outbox_event',
-            diff: { replayed, limit },
-            ...requestMeta(request, { trustProxy: plugins.trustProxy }),
-          },
+        const result = await replayFailedOutboxEventsWithAudit(
+          limit,
+          session.userId,
           db,
+          requestMeta(request, { trustProxy: plugins.trustProxy }),
         )
-        return { replayed }
+        if (result.isErr()) return assertNever(result.error)
+        return { replayed: result.value }
       },
       {
         isAdmin: true,
@@ -110,17 +104,11 @@ export function createOutboxRoutes(plugins: AdminPlugins) {
         if (!hasPermission(session, 'outbox:write')) {
           return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
         }
-        const result = await withAudit(
+        const result = await replayOutboxEventWithAudit(
+          params.id,
+          session.userId,
           db,
-          (event: { type: string }) => ({
-            actorId: session.userId,
-            action: 'admin.outbox.replay',
-            targetType: 'outbox_event',
-            targetId: params.id,
-            diff: { type: event.type },
-            ...requestMeta(request, { trustProxy: plugins.trustProxy }),
-          }),
-          (tx) => replayOutboxEvent(params.id, tx),
+          requestMeta(request, { trustProxy: plugins.trustProxy }),
         )
         if (result.isErr()) {
           switch (result.error) {

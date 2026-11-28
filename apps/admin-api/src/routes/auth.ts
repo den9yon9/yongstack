@@ -1,12 +1,12 @@
+import { getAdminProfile } from '@yongstack/admin-users'
 import {
   loginAdminWithPassword,
   loginAdminWithPhone,
   requestAdminLoginPhoneCode,
 } from '@yongstack/auth'
-import { ADMIN_ACCESS_PERMISSION, getUserAccess } from '@yongstack/rbac'
 import { clearSessionCookie, sessionCookieFrom, startSession } from '@yongstack/session'
 import { assertNever, ErrorResponse, RateLimitErrorResponse, requestMeta } from '@yongstack/shared'
-import { CodeRequestedTooSoonError, getUserById } from '@yongstack/user'
+import { CodeRequestedTooSoonError } from '@yongstack/user'
 import * as UserModel from '@yongstack/user/model'
 import { Elysia, status } from 'elysia'
 
@@ -234,33 +234,38 @@ export function createAuthRoutes(plugins: AdminPlugins) {
     .get(
       '/me',
       async ({ session, db, cookie, sessionStore, i18n }) => {
-        const result = await getUserById(session.userId, db)
+        const result = await getAdminProfile(session.userId, db)
         if (result.isErr()) {
           switch (result.error) {
             case 'USER_NOT_FOUND':
               return status(404, { error: result.error, message: i18n('User not found') })
+            case 'ACCOUNT_DISABLED':
+              return status(403, {
+                error: result.error,
+                message: i18n('Account is disabled'),
+              })
+            case 'FORBIDDEN':
+              return status(403, { error: result.error, message: i18n('Forbidden') })
             default:
               return assertNever(result.error)
           }
         }
         const user = result.value
-        if (!user.isActive) {
-          return status(403, { error: 'ACCOUNT_DISABLED', message: i18n('Account is disabled') })
-        }
-        const access = await getUserAccess(user.id, db)
-        if (!access.permissions.includes(ADMIN_ACCESS_PERMISSION)) {
-          return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
-        }
 
         // 权限可能因角色编辑/默认权限同步而变化; /me 是前端导航入口, 在这里刷新会话快照。
         const sessionId = sessionCookieFrom(cookie, sessionCookieName)?.value
         if (typeof sessionId === 'string' && sessionId.length > 0) {
           const changed =
-            session.roles.join('\0') !== access.roles.join('\0') ||
-            session.permissions.join('\0') !== access.permissions.join('\0')
-          if (changed) await sessionStore.updateAccess(sessionId, access)
+            session.roles.join('\0') !== user.roles.join('\0') ||
+            session.permissions.join('\0') !== user.permissions.join('\0')
+          if (changed) {
+            await sessionStore.updateAccess(sessionId, {
+              roles: user.roles,
+              permissions: user.permissions,
+            })
+          }
         }
-        return { ...user, ...access }
+        return user
       },
       {
         isAuth: true,

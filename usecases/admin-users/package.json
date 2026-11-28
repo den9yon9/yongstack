@@ -13,6 +13,7 @@
     "test": "bun --env-file=../../.env test --parallel=1"
   },
   "dependencies": {
+    "@yongstack/audit": "workspace:*",
     "@yongstack/database": "workspace:*",
     "@yongstack/rbac": "workspace:*",
     "@yongstack/shared": "workspace:*",

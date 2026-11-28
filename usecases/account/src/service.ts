@@ -5,6 +5,7 @@ import {
   PASSWORD_RESET_REQUESTED_EVENT,
   recordOutboxEvent,
 } from '@yongstack/outbox'
+import { getUserAccess, type UserAccess } from '@yongstack/rbac'
 import { err, ok, type Result } from '@yongstack/shared'
 import {
   bindPhone as bindUserPhone,
@@ -21,12 +22,15 @@ import {
   requestPhoneLoginCode as requestUserPhoneLoginCode,
   type TokenError,
   unbindPhone as unbindUserPhone,
+  updateProfile as updateUserProfile,
+  type User,
   type UserError,
   verifyPhoneLoginCode,
 } from '@yongstack/user'
 import type {
   ChangePasswordInputSchema,
   ResetPasswordInputSchema,
+  UpdateProfileInputSchema,
   VerifyEmailInputSchema,
 } from '@yongstack/user/model'
 
@@ -37,8 +41,33 @@ export {
 
 export type PhoneBindError = PhoneVerifyCodeError | PhoneUserError
 
+// 自助资料读模型: user + rbac 两个域的拼装收敛在本用例,
+// 控制器只负责 session 刷新与 HTTP 映射。
+export type SelfProfile = User & UserAccess
+
 // 注册/登录的编排已收编到 usecases/auth;
 // 本用例只负责账号生命周期: 邮箱验证、密码重置/修改、手机号绑定/解绑。
+
+export async function getSelfProfile(
+  userId: string,
+  client: DbClient,
+): Promise<Result<SelfProfile, UserError>> {
+  const found = await getUserById(userId, client)
+  if (found.isErr()) return err(found.error)
+  const access = await getUserAccess(userId, client)
+  return ok({ ...found.value, ...access })
+}
+
+export async function updateSelfProfile(
+  userId: string,
+  input: Static<typeof UpdateProfileInputSchema>,
+  client: DbClient,
+): Promise<Result<SelfProfile, UserError>> {
+  const updated = await updateUserProfile(userId, input, client)
+  if (updated.isErr()) return err(updated.error)
+  const access = await getUserAccess(userId, client)
+  return ok({ ...updated.value, ...access })
+}
 
 async function recordVerificationEmail(
   user: { id: string; email: string; name: string | null },

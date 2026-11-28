@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox'
-import { withAudit } from '@yongstack/audit'
+import { updateSettingsWithAudit } from '@yongstack/admin-settings'
 import { hasPermission } from '@yongstack/session'
-import { listSettings, updateSettings } from '@yongstack/settings'
+import { listSettings } from '@yongstack/settings'
 import { assertNever, ErrorResponse, requestMeta } from '@yongstack/shared'
 import { Elysia, status } from 'elysia'
 
@@ -54,16 +54,11 @@ export function createSettingsRoutes(plugins: AdminPlugins) {
         if (!hasPermission(session, 'settings:write')) {
           return status(403, { error: 'FORBIDDEN', message: i18n('Forbidden') })
         }
-        const result = await withAudit(
+        const result = await updateSettingsWithAudit(
+          body.values,
+          session.userId,
           db,
-          {
-            actorId: session.userId,
-            action: 'admin.settings.update',
-            targetType: 'settings',
-            diff: { patch: body.values },
-            ...requestMeta(request, { trustProxy: plugins.trustProxy }),
-          },
-          (tx) => updateSettings(body.values, tx, session.userId),
+          requestMeta(request, { trustProxy: plugins.trustProxy }),
         )
         if (result.isErr()) {
           switch (result.error.code) {

@@ -1,4 +1,3 @@
-import { Type } from '@sinclair/typebox'
 import {
   changePassword,
   requestEmailVerification,
@@ -9,27 +8,12 @@ import {
 import { loginWithPassword, registerAccount } from '@yongstack/auth'
 import { resolveRequestLocale } from '@yongstack/http'
 import { hashIdempotencyRequest, withIdempotency } from '@yongstack/idempotency'
-import { getUserAccess } from '@yongstack/rbac'
 import { clearSessionCookie, sessionCookieFrom, startSession } from '@yongstack/session'
 import { assertNever, ErrorResponse } from '@yongstack/shared'
-import { getUserById, updateProfile } from '@yongstack/user'
 import * as UserModel from '@yongstack/user/model'
 import { Elysia, status } from 'elysia'
 
 import { type AppPlugins } from '../plugins'
-
-const SessionItemSchema = Type.Object({
-  id: Type.String(),
-  createdAt: Type.String(),
-  lastSeenAt: Type.String(),
-  userAgent: Type.Union([Type.String(), Type.Null()]),
-  ip: Type.Union([Type.String(), Type.Null()]),
-  current: Type.Boolean(),
-})
-
-const SessionListResponseSchema = Type.Object({
-  items: Type.Array(SessionItemSchema),
-})
 
 // 无响应体状态码(204)在 OpenAPI 中按无内容描述; 由 Elysia 渲染, 无 schema 需要校验。
 export function createUserRoutes(plugins: AppPlugins) {
@@ -158,146 +142,6 @@ export function createUserRoutes(plugins: AppPlugins) {
           tags: ['Auth'],
           summary: '退出登录',
           description: '销毁当前 session 并清除 cookie。\n\n- 成功返回 204 无返回体',
-        },
-      },
-    )
-    .get(
-      '/me',
-      async ({ session, db, cookie, sessionStore, i18n }) => {
-        const result = await getUserById(session.userId, db)
-        if (result.isErr()) {
-          switch (result.error) {
-            case 'USER_NOT_FOUND':
-              return status(404, { error: result.error, message: i18n('User not found') })
-            default:
-              return assertNever(result.error)
-          }
-        }
-        if (!result.value.isActive) {
-          return status(403, { error: 'ACCOUNT_DISABLED', message: i18n('Account is disabled') })
-        }
-        const access = await getUserAccess(session.userId, db)
-        const sessionId = sessionCookieFrom(cookie, sessionCookieName)?.value
-        if (typeof sessionId === 'string' && sessionId.length > 0) {
-          const changed =
-            session.roles.join('\0') !== access.roles.join('\0') ||
-            session.permissions.join('\0') !== access.permissions.join('\0')
-          if (changed) await sessionStore.updateAccess(sessionId, access)
-        }
-        return { ...result.value, ...access }
-      },
-      {
-        isAuth: true,
-        response: {
-          200: UserModel.AuthUserResponseSchema,
-          401: ErrorResponse,
-          403: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
-          tags: ['Auth'],
-          summary: '当前用户信息',
-          description: '获取当前登录用户的信息与 roles/permissions。\n\n- 需要登录',
-        },
-      },
-    )
-    .patch(
-      '/me',
-      async ({ body, session, db, i18n }) => {
-        const result = await updateProfile(session.userId, body, db)
-        if (result.isErr()) {
-          switch (result.error) {
-            case 'USER_NOT_FOUND':
-              return status(404, { error: result.error, message: i18n('User not found') })
-            default:
-              return assertNever(result.error)
-          }
-        }
-        const access = await getUserAccess(session.userId, db)
-        return { ...result.value, ...access }
-      },
-      {
-        isAuth: true,
-        body: UserModel.UpdateProfileInputSchema,
-        response: {
-          200: UserModel.AuthUserResponseSchema,
-          401: ErrorResponse,
-          404: ErrorResponse,
-        },
-        detail: {
-          tags: ['Auth'],
-          summary: '更新个人资料',
-          description: '更新当前登录用户的姓名、头像。\n\n- 需要登录',
-        },
-      },
-    )
-    .get(
-      '/sessions',
-      async ({ session, sessionStore, cookie }) => {
-        const currentId = sessionCookieFrom(cookie, sessionCookieName)?.value
-        const sessions = await sessionStore.listForUser(session.userId)
-        return {
-          items: sessions.map((item) => ({
-            id: item.id,
-            createdAt: item.createdAt,
-            lastSeenAt: item.lastSeenAt,
-            userAgent: item.userAgent,
-            ip: item.ip,
-            current: item.id === currentId,
-          })),
-        }
-      },
-      {
-        isAuth: true,
-        response: {
-          200: SessionListResponseSchema,
-          401: ErrorResponse,
-        },
-        detail: {
-          tags: ['Auth/Sessions'],
-          summary: '活跃会话列表',
-          description: '列出当前用户的全部会话及元数据。\n\n- 需要登录',
-        },
-      },
-    )
-    .delete(
-      '/sessions/:id',
-      async ({ params, session, sessionStore, cookie }) => {
-        const currentId = sessionCookieFrom(cookie, sessionCookieName)?.value
-        const target = await sessionStore.read(params.id)
-        if (target && target.userId === session.userId) {
-          await sessionStore.destroy(params.id)
-          if (params.id === currentId) {
-            clearSessionCookie(sessionCookieFrom(cookie, sessionCookieName), isProduction)
-          }
-        }
-        return status(204)
-      },
-      {
-        isAuth: true,
-        params: Type.Object({ id: Type.String({ format: 'uuid' }) }),
-        detail: {
-          tags: ['Auth/Sessions'],
-          summary: '撤销指定会话',
-          description: '只能撤销属于当前用户的会话。\n\n- 需要登录',
-        },
-      },
-    )
-    .delete(
-      '/sessions',
-      async ({ session, sessionStore, cookie }) => {
-        const currentId = sessionCookieFrom(cookie, sessionCookieName)?.value
-        if (typeof currentId === 'string' && currentId.length > 0) {
-          await sessionStore.destroyOtherSessions(session.userId, currentId)
-        }
-        return status(204)
-      },
-      {
-        isAuth: true,
-        detail: {
-          tags: ['Auth/Sessions'],
-          summary: '撤销其他会话',
-          description: '保留当前会话，撤销该用户其他所有会话。\n\n- 需要登录',
         },
       },
     )
