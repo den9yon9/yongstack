@@ -62,7 +62,7 @@ pnpm dev         # 自动迁移 + 全部服务 watch
 | index.ts   | 对外出口，只导出函数与类型       | 不暴露内部实现                                                                                                        |
 
 **表访问**（ESLint 强制）：只许读写本域的表（写：`table-ownership`；读：`cross-domain-read`）。
-跨域取数经域函数/usecase 编排（行为性校验与展示拼装都在 usecases），apps 层禁止引用任何表。
+apps 层禁止引用任何表；跨域编排一律进 `usecases/`（详见 §4.2）。
 
 **错误码约定**：默认错误就是大写字符串 `err('CODE')`（字符串字面量推断不拓宽，零仪式）。
 需要结构化 payload 时用对象 `err({ code: 'CODE', ...payload })`；需要 `instanceof`、
@@ -96,7 +96,8 @@ pnpm dev         # 自动迁移 + 全部服务 watch
 
 ### 2. 新增用例（usecases/*）
 
-跨域编排放这里，与 domain 同样的三文件结构。需要原子性时用
+跨域编排放这里，与 domain 同样的三文件结构（可用 `pnpm gen usecase <name>` 生成骨架）。
+优先往已有用例加函数；只有新的业务边界才新建包。需要原子性时用
 `withTransaction(client, fn)`（@yongstack/database）包住多个 domain 调用；
 回调内 `return err('CODE')` 会自动回滚整个事务（helper 内部转抛 abort 再还原为 err），
 DB 异常同理。域/用例内禁止直接调用 `.transaction(`（ESLint 强制）。
@@ -220,6 +221,58 @@ createEnv() → createDeps(env) → buildApp(options) → createPlugins(options)
 - `admin` / `member` 是系统角色：不可删除、不可改 code、不可直接编辑；需要调整时在角色页「复制为自定义角色」，再勾选 `admin:access` + 细粒度权限。
 - 新增默认权限码：改 `domains/rbac/src/defaults.ts`，部署时执行 `pnpm db:rbac-sync`（生产 `migrate` 服务会自动执行）。
 - `ensureRbacDefaults` 是非破坏性同步：只补缺失权限，不删除自定义添加的权限；默认角色权限视为“最低集合”。
+
+### 4.2 路由层：单域直调 vs usecase（方案 A）
+
+控制器只做“一次应用操作 + 协议映射”。判断标准是**这次请求里出现了几个 domain**：
+
+| 场景                                       | 放哪                | 例                                                         |
+| ------------------------------------------ | ------------------- | ---------------------------------------------------------- |
+| 0 个 domain（纯 HTTP/基础设施）            | `apps`              | logout、会话列表、健康检查                                 |
+| 1 个 domain，单次调用，无审计/事务         | `apps` 可直接调     | `GET /admin/roles` → `listRoles(db)`；`GET /files/:id`     |
+| 1 个 domain + `withAudit` / `recordAudit`  | `usecases`          | `PUT /admin/settings`、`PATCH /admin/users/:id`            |
+| ≥2 个 domain                               | `usecases`          | `/auth/me`（user + rbac）、`/auth/me` admin（user + rbac） |
+| 先查 A，再用 A 的结果查/写 B               | `usecases`          | 登录：user + rbac + outbox + audit                         |
+| 多个 domain 的数据拼成响应（read model）   | `usecases`          | `getSelfProfile`、`getAdminProfile`                        |
+| 外部副作用（短信/队列/存储）由业务决策触发 | `usecases` 定义端口 | `EmailJobQueue`、`MediaStorage`；apps 注入实现             |
+
+**审计算一个 domain**：`withAudit` 是“业务写 + audit 写”的同事务组合，必须放进 usecase。
+只有纯基础设施运维（如队列 job 重试/删除）允许在 `apps/admin-api/src/routes/queue.ts` 里
+调用 `recordAudit`，因为它没有业务 domain 参与；该例外不要扩散到业务路由。
+
+**usecase 是函数，不是“一个接口一个包”**：优先往已有包加函数（`account`、`admin-users`、`admin-roles`）；
+只有新的业务边界（新表归属、独立生命周期、会被其它 usecase 复用）才新建 `usecases/<name>`。
+
+改造示例：
+
+```ts
+// 错误: controller 里拼 user + rbac
+const user = await getUserById(session.userId, db)
+const access = await getUserAccess(session.userId, db)
+return { ...user, ...access }
+
+// 正确: usecases/account/src/service.ts
+export async function getSelfProfile(userId: string, client: DbClient) {
+  const user = await getUserById(userId, client)
+  if (user.isErr()) return err(user.error)
+  const access = await getUserAccess(userId, client)
+  return ok({ ...user.value, ...access })
+}
+
+// 正确: controller 只映射
+const result = await getSelfProfile(session.userId, db)
+if (result.isErr()) return mapError(result.error, i18n)
+return result.value
+```
+
+**强制手段**：`eslint-rules/apps-orchestration.js` 会在 `apps/*/src/**`（worker 除外）中拦截：
+
+- 同一文件 value-import ≥2 个 domain 包（`@yongstack/audit` 也算）；
+- 路由已调用 usecase 时仍 import `@yongstack/audit`；
+- 调用 `withAudit` / `withTransaction`。
+
+这是**文件级**规则，因此路由文件要按资源拆分（`auth.ts` / `me.ts` / `sessions.ts` / `password.ts`）。
+已知绕过路径（动态 import、re-export、单文件多资源）见 `docs/architecture-constraints.md`。
 
 ### 5. 队列
 

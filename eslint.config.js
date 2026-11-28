@@ -5,6 +5,7 @@ import boundaries from 'eslint-plugin-boundaries'
 import reactHooks from 'eslint-plugin-react-hooks'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
 
+import appsOrchestration from './eslint-rules/apps-orchestration.js'
 import crossDomainRead from './eslint-rules/cross-domain-read.js'
 import errorCodeRule from './eslint-rules/error-code.js'
 import i18nRules from './eslint-rules/i18n.js'
@@ -207,6 +208,17 @@ export default [
     files: ['domains/**/*.ts', 'usecases/**/*.ts'],
     rules: {
       'error-code/screaming-snake': 'error',
+    },
+  },
+  {
+    // 表现层编排边界: 单 domain 直调允许; 跨域/审计/事务必须进 usecases。
+    // 文件级规则, 前提是文件按资源拆分(见 CONTRIBUTE.md §4.2)。
+    // worker 是 outbox/维护任务的组合根, 允许跨域消费, 由规则内部排除。
+    plugins: { 'apps-orchestration': appsOrchestration },
+    files: ['apps/*/src/**/*.ts'],
+    ignores: ['apps/worker/**', '**/*.test.ts', '**/*.spec.ts', '**/dist/**'],
+    rules: {
+      'apps-orchestration/no-cross-domain': 'error',
     },
   },
   {

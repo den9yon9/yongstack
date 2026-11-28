@@ -1,6 +1,6 @@
 # usecases
 
-跨域编排目录。当前包含 `auth`、`account`、`admin-users`、`admin-roles`、`media`、`notifications`；新增用例按以下约定：
+跨域编排目录。当前包含 `auth`、`account`、`admin-users`、`admin-roles`、`admin-settings`、`admin-outbox`、`media`、`notifications`；新增用例按以下约定（可用 `pnpm gen usecase <name>` 生成骨架）：
 
 ```
 usecases/<name>/
@@ -13,7 +13,8 @@ usecases/<name>/
 
 约束：
 
-- 只有 usecase 能编排多个 domain。
+- 只有 usecase 能编排多个 domain；优先往已有 usecase 加函数，只有新的业务边界才新建包。
+- 路由层的判定表见 `CONTRIBUTE.md` §4.2；`apps/*/src/routes/**` 由 ESLint `apps-orchestration` 强制。
 - 需要原子性时用 `withTransaction(client, fn)`（`@yongstack/database`），禁止直接 `.transaction(`。
 - 只直写 `packages/database/src/schema/<usecase-name>/` 下的编排状态表；写业务域的表必须走该域 service。
 - 返回 `Result`；新增错误码必须让入口控制器穷举处理。
