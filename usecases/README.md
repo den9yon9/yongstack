@@ -1,25 +1,14 @@
 # usecases
 
-跨域编排目录。当前包含 `auth`、`account`、`admin-users`、`admin-roles`、`admin-settings`、`admin-outbox`、`media`、`notifications`；新增用例按以下约定（可用 `pnpm gen usecase <name>` 生成骨架）：
+跨域编排层。每个用例固定三文件，新增用 `pnpm gen usecase <name>`：
 
-```
-usecases/<name>/
-  src/model.ts    TypeBox schema（用例输入/输出）
-  src/service.ts  编排多个 domain，需要原子性时用 withTransaction
-  src/index.ts    对外出口
-  tsconfig.json
-  package.json    @yongstack/<name>
+```text
+usecases/<name>/src/
+  model.ts    用例输入/输出契约
+  service.ts  编排多个 domain；需要原子性用 withTransaction
+  index.ts    对外出口
 ```
 
-约束：
+硬约束：只有 usecase 能编排多个 domain；优先往已有包加函数，只有新业务边界才新建包；只直写 `schema/<usecase-name>/` 下的编排状态表；外部副作用只经本层端口接口，禁止 import 基础设施包（含 `import type`）。
 
-- 只有 usecase 能编排多个 domain；优先往已有 usecase 加函数，只有新的业务边界才新建包。
-- 路由层的判定表见 `CONTRIBUTE.md` §4.2；`apps/*/src/routes/**` 由 ESLint `apps-orchestration` 强制。
-- 需要原子性时用 `withTransaction(client, fn)`（`@yongstack/database`），禁止直接 `.transaction(`。
-- 只直写 `packages/database/src/schema/<usecase-name>/` 下的编排状态表；写业务域的表必须走该域 service。
-- 返回 `Result`；新增错误码必须让入口控制器穷举处理。
-- 外部副作用（队列/存储等基础设施）只经本层定义的端口接口使用，实现由 apps/worker 注入；
-  禁止 import `infrastructure` 包（`@yongstack/{queue,session,redis,http,storage,mailer,sms}`，
-  含 `import type`，ESLint `type-boundaries/no-infra-type-import` 强制）。
-
-详见仓库根目录 `CONTRIBUTE.md`。
+路由层判定表见 [CONTRIBUTE.md](../CONTRIBUTE.md#请求路径决策方案-a)；分层细节见 [docs/extending.md](../docs/extending.md)。

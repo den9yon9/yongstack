@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文件是给编码 agent 的**不可协商**架构契约。改代码前先读这里；细节见 `CONTRIBUTE.md` 与 `docs/architecture-constraints.md`。
+本文件是给编码 agent 的**不可协商**架构契约。改代码前先读这里；人类开发指南见 `docs/README.md`，细节见 `CONTRIBUTE.md` 与 `docs/architecture-constraints.md`。
 
 ## 分层与依赖方向
 
@@ -13,6 +13,7 @@ packages/   shared / persistence / infrastructure
 
 - `domains/*` 只能依赖 `@yongstack/database`、`@yongstack/shared`、`@yongstack/testkit`。
 - `usecases/*` 不能 import `@yongstack/{session,queue,redis,http,storage,mailer,sms,observability}`（含 `import type`）。
+- usecase 之间目前禁止互相 import；无环 `usecase → usecase` 是 ADR 0001 的 Deferred 目标。
 - 只有 `apps/*` 能做基础设施接线（cookie、Redis、BullMQ、S3）。
 
 ## 路由层的编排规则（方案 A）
