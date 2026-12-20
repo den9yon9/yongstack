@@ -15,7 +15,7 @@ pnpm dev         # 日常启动全部服务
 | ------ | ----------------------------------------------------------- |
 | Bun    | >= 1.2，推荐 1.3.x（CI 用 1.3.14）                          |
 | Node   | >= 22                                                       |
-| pnpm   | 10.7.x                                                      |
+| pnpm   | >= 12，推荐 12.9.x                                          |
 | Docker | Docker Desktop / OrbStack / Colima，需支持 `docker compose` |
 
 macOS / Linux 直接使用；Windows 建议 WSL2。

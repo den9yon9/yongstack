@@ -23,7 +23,7 @@ COPY --from=pruner /app/out/pnpm-workspace.yaml ./pnpm-workspace.yaml
 COPY --from=pruner /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
 
 # pnpm 钉在与 packageManager 一致的版本, 避免镜像内版本漂移
-RUN bun add -g pnpm@10.7.0 && pnpm install --frozen-lockfile --prod --ignore-scripts
+RUN bun add -g pnpm@12.9.0 && pnpm install --frozen-lockfile --prod --ignore-scripts
 
 # 2. 复制子图实际源码
 COPY --from=pruner /app/out/full/ .

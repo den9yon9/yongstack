@@ -454,8 +454,8 @@ async function checkOnly(env: EnvValues, opts: Options): Promise<void> {
   const pnpmVersion = await commandVersion(['pnpm', '--version'])
   await check(
     `pnpm ${pnpmVersion ?? 'not found'}`,
-    pnpmVersion !== null && versionAtLeast(pnpmVersion, 10, 7),
-    'corepack prepare pnpm@10.7.0 --activate',
+    pnpmVersion !== null && versionAtLeast(pnpmVersion, 12),
+    'corepack prepare pnpm@12.9.0 --activate',
   )
   await check('dependencies installed', existsSync('node_modules'), 'run pnpm install')
   await check('.env exists', existsSync(ENV_PATH), 'run pnpm bootstrap')
@@ -546,9 +546,9 @@ async function main(): Promise<void> {
   }
   const pnpmVersion = await commandVersion(['pnpm', '--version'])
   if (pnpmVersion === null) fail('pnpm is required (pnpm --version not found)')
-  if (!versionAtLeast(pnpmVersion, 10, 7)) {
+  if (!versionAtLeast(pnpmVersion, 12)) {
     fail(
-      `pnpm >= 10.7 is required (found ${pnpmVersion}); try: corepack prepare pnpm@10.7.0 --activate`,
+      `pnpm >= 12 is required (found ${pnpmVersion}); try: corepack prepare pnpm@12.9.0 --activate`,
     )
   }
   if (!opts.noDocker) await checkDocker()
