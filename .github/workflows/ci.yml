@@ -61,29 +61,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Check format & lint
-        run: pnpm check
-
-      - name: Test custom ESLint rules
-        run: pnpm test:rules
-
-      - name: Check i18n catalog
-        run: pnpm i18n:check
-
-      - name: Check deploy config invariants
-        run: pnpm check:config
-
-      - name: Check unused dependencies & exports
-        run: pnpm knip
-
-      - name: Type check
-        run: pnpm typecheck
-
-      - name: Check generated route tree
-        run: git diff --exit-code -- apps/admin-web/src/routeTree.gen.ts apps/app-web/src/routeTree.gen.ts
-
-      - name: Build
-        run: pnpm build
+      - name: Verify
+        run: pnpm verify
 
       - name: Validate production compose
         run: |
@@ -92,7 +71,7 @@ jobs:
 
       # 覆盖率只报告不设门槛: 看见盲区即可, 数字指标容易异化为刷分
       - name: Run tests with coverage
-        run: pnpm exec turbo test --concurrency=1 -- --coverage
+        run: pnpm test:coverage
         env:
           TESTING_DATABASE_URL: postgres://yongstack:yongstack@localhost:5432/yongstack_test
           TESTING_REDIS_URL: redis://localhost:6379/1
@@ -104,7 +83,7 @@ jobs:
         uses: wagoid/commitlint-github-action@v6
 
       - name: Run migrations
-        run: pnpm --filter @yongstack/database db:migrate
+        run: pnpm db:migrate
         env:
           DATABASE_URL: postgres://yongstack:yongstack@localhost:5432/yongstack
           NODE_ENV: test

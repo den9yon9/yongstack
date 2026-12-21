@@ -24,14 +24,14 @@ pnpm db:backup
 
 ```bash
 export RESTORE_DATABASE_URL=postgres://yongstack:...@localhost:5432/yongstack_restore
-bun scripts/db-restore.ts backups/yongstack-20260101-030000.dump
+pnpm db:restore backups/yongstack-20260101-030000.dump --yes
 ```
 
 恢复到生产（高风险，必须显式确认）：
 
 ```bash
 export RESTORE_DATABASE_URL=postgres://...
-NODE_ENV=production bun scripts/db-restore.ts backups/<file>.dump --yes
+NODE_ENV=production pnpm db:restore backups/<file>.dump --yes
 ```
 
 `pg_restore` 使用 `--clean --if-exists`，会覆盖目标库中同名对象。

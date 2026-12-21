@@ -38,7 +38,7 @@ pnpm --filter @yongstack/billing typecheck
 
 ```bash
 pnpm --filter @yongstack/database db:generate
-pnpm --filter @yongstack/database db:migrate
+pnpm db:migrate
 ```
 
 检查生成的 SQL 并提交到 `packages/database/src/migrations/`。

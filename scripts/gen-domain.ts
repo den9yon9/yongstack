@@ -28,7 +28,6 @@ function renderFiles(name: string): Record<string, string> {
         types: './src/index.ts',
         exports: { '.': './src/index.ts' },
         scripts: {
-          build: 'tsc --noEmit',
           typecheck: 'tsc --noEmit',
           test: 'bun --env-file=../../.env test --parallel=1',
         },
@@ -94,7 +93,6 @@ function renderUsecaseFiles(name: string): Record<string, string> {
         types: './src/index.ts',
         exports: { '.': './src/index.ts' },
         scripts: {
-          build: 'tsc --noEmit',
           typecheck: 'tsc --noEmit',
           test: 'bun --env-file=../../.env test --parallel=1',
         },

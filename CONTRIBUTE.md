@@ -164,28 +164,32 @@ return new Elysia({ name: 'x' })
 
 ```bash
 pnpm dev                        # 全部服务 watch（自动迁移）
-pnpm build                      # 全仓构建
+pnpm routes                     # 生成 web 路由树（未提交，随后续任务自动生成）
+pnpm build                      # 构建 web 产物（TS 包直接以源码运行）
 pnpm format                     # Prettier 写入
-pnpm clean                      # 清理 dist / .turbo
+pnpm clean                      # 清理 dist / .turbo / 覆盖率与测试报告等生成物
 pnpm gen domain|usecase <name>  # 生成骨架
 pnpm e2e                        # Playwright 关键流程
+pnpm db:migrate                 # 执行数据库迁移（源码运行时迁移器）
 pnpm db:seed                    # 同步管理员与 RBAC 默认值
 pnpm db:rbac-sync               # 只同步默认角色/权限
 ```
 
 ## 质量门禁
 
-| 命令              | 作用                                       | 依赖             |
-| ----------------- | ------------------------------------------ | ---------------- |
-| `pnpm lint`       | ESLint（含分层与架构规则）                 | 无               |
-| `pnpm typecheck`  | 全仓类型检查 + scripts                     | 无               |
-| `pnpm test:rules` | ESLint 自定义规则 RuleTester               | 无               |
-| `pnpm test`       | 纯规则 + 集成 + 路由契约测试               | PostgreSQL/Redis |
-| `pnpm i18n:check` | 漏译 / 陈旧 key                            | 无               |
-| `pnpm knip`       | 未使用依赖/导出                            | 无               |
-| `pnpm check`      | `pnpm lint` + Prettier + `pnpm test:rules` | 无               |
+| 命令                | 作用                                              | 依赖             |
+| ------------------- | ------------------------------------------------- | ---------------- |
+| `pnpm lint`         | ESLint（含分层与架构规则）                        | 无               |
+| `pnpm format:check` | Prettier 校验                                     | 无               |
+| `pnpm typecheck`    | 全仓类型检查 + scripts                            | 无               |
+| `pnpm test:rules`   | ESLint 自定义规则 RuleTester                      | 无               |
+| `pnpm test`         | 自定义 ESLint 规则 + 纯规则 + 集成 + 路由契约测试 | PostgreSQL/Redis |
+| `pnpm i18n:check`   | 漏译 / 陈旧 key                                   | 无               |
+| `pnpm knip`         | 未使用依赖/导出                                   | 无               |
+| `pnpm config:check` | 生产部署配置不变量                                | 无               |
+| `pnpm verify`       | 以上全部无服务依赖门禁 + `pnpm build`             | 无               |
 
-- pre-commit 自动执行 Prettier + ESLint；commit-msg 校验 Conventional Commits。
+- pre-commit 对暂存文件执行 Prettier + ESLint，并执行 `i18n:check`；pre-push 执行 `typecheck` + `test:rules`；commit-msg 校验 Conventional Commits。
 - 自定义 ESLint 规则在 `eslint-rules/`，新增/修改必须配 RuleTester 测试（`eslint-rules/*.test.js`）。
 - `ponytail:` 开头的注释 = 已知技术债（含背景与解决方向），新债沿用该标记并登记 `docs/tech-debt.md`。
 - lint 是护栏不是保证：已知绕过路径与人工检查点见 `docs/architecture-constraints.md`。

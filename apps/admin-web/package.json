@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsr generate && pnpm exec prettier --write src/routeTree.gen.ts >/dev/null && tsc --noEmit"
+    "routes": "tsr generate",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@elysiajs/eden": "^1.4.9",

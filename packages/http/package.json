@@ -5,9 +5,8 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "bun test --parallel=1"
+    "test": "bun --env-file=../../.env test --parallel=1"
   },
   "dependencies": {
     "@yongstack/database": "workspace:*",

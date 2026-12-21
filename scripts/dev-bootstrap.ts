@@ -430,7 +430,7 @@ Next:
 
 Daily commands:
   pnpm dev
-  pnpm check
+  pnpm verify
   pnpm test
   pnpm e2e
 `)
@@ -588,7 +588,7 @@ async function main(): Promise<void> {
   }
 
   step(6, 8, 'Run database migrations')
-  await run('run database migrations', ['pnpm', '--filter', '@yongstack/database', 'db:migrate'])
+  await run('run database migrations', ['pnpm', 'db:migrate'])
 
   step(7, 8, 'Seed admin user')
   await run('seed admin user', ['pnpm', 'db:seed'])

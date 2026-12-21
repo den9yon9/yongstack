@@ -5,6 +5,12 @@
     ".": {
       "entry": ["scripts/*.ts"]
     },
+    "apps/admin-web": {
+      "entry": ["src/routes/**/*.{ts,tsx}"]
+    },
+    "apps/app-web": {
+      "entry": ["src/routes/**/*.{ts,tsx}"]
+    },
     "apps/e2e": {
       "entry": ["tests/*.spec.ts"]
     }

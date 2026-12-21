@@ -47,8 +47,8 @@ Session cookie 使用 `SameSite=Strict` 且没有 CSRF token。**把 API 拆到�
 ## 日常运维
 
 ```bash
-pnpm prod:logs                 # 跟随全部日志
-pnpm prod:down                 # 停止业务容器
+pnpm prod:logs                 # 跟随全部服务日志（含 observability）
+pnpm prod:down                 # 停止并移除全部服务（含 observability，保留数据卷）
 docker compose --env-file .env.production -f docker/docker-compose.prod.yml ps
 curl -f https://app.example.com/health/ready
 ```
@@ -56,7 +56,7 @@ curl -f https://app.example.com/health/ready
 监控/告警栈（Prometheus + Alertmanager + Grafana）为可选 profile：
 
 ```bash
-pnpm prod:observability
+pnpm prod:observability:up
 ```
 
 - Grafana `http://127.0.0.1:3005`（仅本机，建议 SSH 隧道）、Prometheus `:9090`、Alertmanager `:9093`。
@@ -67,17 +67,17 @@ pnpm prod:observability
 ```bash
 pnpm db:backup                 # 先备份
 git pull
-pnpm prod:up --build           # 重新构建并重建容器
+pnpm prod:up:build             # 重新构建并重建容器
 ```
 
-迁移与 RBAC 默认权限同步都在 `migrate` one-shot 服务中执行（`db:migrate` + `seed.ts --rbac-only`），API/worker 等待其完成。新增默认权限/角色后无需手动 seed 管理员。
+迁移与 RBAC 默认权限同步都在 `migrate` one-shot 服务中执行（`src/migrate.ts` + `seed.ts --rbac-only`），与本地/CI 使用同一套迁移实现。新增默认权限/角色后无需手动 seed 管理员。
 
 ## 回滚
 
 1. `pnpm prod:down`
-2. 用备份恢复数据库：`bun scripts/db-restore.ts backups/<file>.dump --yes`
+2. 用备份恢复数据库：`pnpm db:restore backups/<file>.dump --yes`
 3. `git checkout <previous-tag>`
-4. `pnpm prod:up --build`
+4. `pnpm prod:up:build`
 
 Drizzle 没有 down migration，回滚以数据库备份为准。生产变更遵循 expand/contract：先加列/双写，再切读，最后删旧列。
 

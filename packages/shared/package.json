@@ -9,7 +9,6 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

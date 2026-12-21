@@ -23,6 +23,7 @@ export default [
       '**/.turbo/**',
       '.agents/**',
       'packages/database/src/migrations/meta/**',
+      '**/routeTree.gen.ts',
       'repomix-output.xml',
       'skills-lock.json',
       'pnpm-lock.yaml',

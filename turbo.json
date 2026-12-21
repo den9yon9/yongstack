@@ -2,9 +2,18 @@
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": ["**/.env.*local"],
   "tasks": {
+    "routes": {
+      "inputs": ["src/routes/**", "package.json", "tsr.config.json"],
+      "outputs": ["src/routeTree.gen.ts"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!src/routeTree.gen.ts"]
+    },
     "build": {
-      "dependsOn": ["^build"],
-      "outputs": []
+      "dependsOn": ["routes", "typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!src/routeTree.gen.ts"],
+      "outputs": ["dist/**"]
     },
     "dev": {
       "cache": false,
@@ -13,17 +22,11 @@
     "migrate": {
       "cache": false
     },
-    "typecheck": {
-      "dependsOn": ["^typecheck"]
-    },
     "test": {
       "cache": false,
       "env": ["TESTING_DATABASE_URL", "TESTING_REDIS_URL", "TESTING_SESSION_SECRET"]
     },
     "e2e": {
-      "cache": false
-    },
-    "clean": {
       "cache": false
     }
   }

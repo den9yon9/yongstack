@@ -48,10 +48,10 @@ expectContains(
 )
 
 if (failures.length > 0) {
-  console.error(`[check:config] 失败:\n- ${failures.join('\n- ')}`)
+  console.error(`[config:check] 失败:\n- ${failures.join('\n- ')}`)
   process.exit(1)
 }
 
 console.log(
-  '[check:config] 通过: nginx CSP connect-src / Permissions-Policy / STORAGE_UPLOAD_ORIGIN 注入',
+  '[config:check] 通过: nginx CSP connect-src / Permissions-Policy / STORAGE_UPLOAD_ORIGIN 注入',
 )

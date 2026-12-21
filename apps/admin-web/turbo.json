@@ -2,8 +2,12 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
-    "build": {
-      "outputs": ["dist/**"]
+    "typecheck": {
+      "dependsOn": ["^typecheck", "routes"],
+      "inputs": ["$TURBO_DEFAULT$", "!src/routeTree.gen.ts"]
+    },
+    "dev": {
+      "dependsOn": ["routes"]
     }
   }
 }

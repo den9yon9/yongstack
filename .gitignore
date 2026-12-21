@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .turbo/
+# TanStack Router 生成文件
+**/routeTree.gen.ts
 .env
 .env.local
 .env.production

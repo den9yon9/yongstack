@@ -9,9 +9,8 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "bun test --parallel=1"
+    "test": "bun --env-file=../../.env test --parallel=1"
   },
   "dependencies": {
     "@sinclair/typebox": "^0.34.0",

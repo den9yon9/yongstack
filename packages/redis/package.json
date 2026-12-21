@@ -9,8 +9,7 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun --env-file=../../.env test --parallel=1",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

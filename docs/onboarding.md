@@ -27,7 +27,7 @@ macOS / Linux 直接使用；Windows 建议 WSL2。
 3. 执行 `pnpm install`。
 4. 启动 `postgres`、`redis-session`、`redis-queue`、`seaweedfs`（或使用已有服务）。
 5. 执行 `pnpm storage:init` 创建媒体 bucket。
-6. 执行 `db:migrate`。
+6. 执行 `pnpm db:migrate`。
 7. 执行 `db:seed`，按 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 创建或更新管理员。
 8. 打印访问地址。
 
@@ -71,6 +71,6 @@ pnpm --filter @yongstack/e2e exec playwright install chromium
 | -------------------------- | --------------------------------------------------------------- |
 | 5432/6379/6380/8333 被占用 | 停掉已有服务，或 `pnpm bootstrap --no-docker` 复用已有实例      |
 | 存储 bucket 不存在         | `pnpm storage:init`                                             |
-| 数据库表缺失               | `pnpm --filter @yongstack/database db:migrate`                  |
+| 数据库表缺失               | `pnpm db:migrate`                                               |
 | `.env` 缺少新变量          | 重新执行 `pnpm bootstrap`，会从 `.env.example` 补齐缺失项       |
 | e2e 浏览器未安装           | `pnpm --filter @yongstack/e2e exec playwright install chromium` |

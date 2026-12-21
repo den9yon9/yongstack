@@ -6,7 +6,8 @@ pre-commit:
       run: pnpm exec prettier --write {staged_files}
       stage_fixed: true
     lint:
-      run: pnpm lint
+      glob: '*.{js,ts,jsx,tsx,mjs,cjs}'
+      run: pnpm exec eslint --no-warn-ignored {staged_files}
     i18n:
       run: pnpm i18n:check
 
@@ -17,5 +18,5 @@ commit-msg:
 
 pre-push:
   commands:
-    rules:
-      run: pnpm test:rules
+    verify:
+      run: pnpm typecheck && pnpm test:rules

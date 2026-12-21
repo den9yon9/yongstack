@@ -51,7 +51,7 @@
 
 ## 维护规则
 
-- 新增规则必须配 RuleTester（`pnpm test:rules` 在 `pnpm check` 与 CI 中执行）。
+- 新增规则必须配 RuleTester（`pnpm test:rules` 在 `pnpm verify` 与 CI 中执行）。
 - 规则行为变化必须同步更新本文的绕过清单。
 - 不要用「规则没报错」当作架构正确的证明。
 
