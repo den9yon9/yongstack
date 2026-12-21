@@ -4,8 +4,8 @@
 
 - **每日全量**：生产 compose 的 `backup` 服务用 `pg_dump --format=custom` 导出到 `backups` 卷。
 - **保留期**：`BACKUP_RETENTION_DAYS`（默认 14 天）；间隔 `BACKUP_INTERVAL_SECONDS`（默认 86400）。
-- **验证**：每次备份后立即 `pg_restore --list`，损坏文件会被删除。
-- **Redis**：session / queue 均开启 AOF；只保存在线会话/限流/队列状态，outbox 事件在 PostgreSQL，Redis 丢失不会丢业务事件（未投递邮件可由 outbox 重放）。
+- **验证**：生产 compose 的 `backup` 服务每次备份后立即 `pg_restore --list`，验证失败会删除损坏文件；手动 `pnpm db:backup` 也会立即验证可读性，但失败时保留 dump 文件并退出 1（便于排查，需人工清理）。
+- **Redis**：生产 compose 的 session / queue Redis 均开启 AOF；Redis 只保存在线会话/限流/队列状态，outbox 事件在 PostgreSQL。outbox 保证事件与业务写入同事务落库，并可重投尚未入队的事件；已经入队并标记 `delivered` 的任务依赖 Redis AOF 与 BullMQ 重试，若 Redis 数据丢失或队列任务最终失败，outbox 不会自动回放，需要监控失败队列并人工重放/对账。
 
 ## 手动备份
 

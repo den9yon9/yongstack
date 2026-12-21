@@ -59,12 +59,9 @@ packages/   shared / persistence / infrastructure
 ## 改动后的必跑命令
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test:rules     # 改了 eslint-rules 时
+pnpm verify         # 无服务依赖的全部门禁（lint/format/规则测试/typecheck/build/i18n/knip/config）
 pnpm test           # 需要本地 postgres + redis
-pnpm i18n:check     # 改了用户可见文案时
-pnpm knip           # 新增/删除包或导出时
+# 按改动范围也可单独运行：pnpm lint / pnpm typecheck / pnpm test:rules / pnpm i18n:check / pnpm knip
 ```
 
 CI 会执行以上门禁。lint 报错信息里已经写明修复位置，按提示改，不要用注释绕过。

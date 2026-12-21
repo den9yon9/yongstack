@@ -28,7 +28,7 @@ macOS / Linux 直接使用；Windows 建议 WSL2。
 4. 启动 `postgres`、`redis-session`、`redis-queue`、`seaweedfs`（或使用已有服务）。
 5. 执行 `pnpm storage:init` 创建媒体 bucket。
 6. 执行 `pnpm db:migrate`。
-7. 执行 `db:seed`，按 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 创建或更新管理员。
+7. 执行 `pnpm db:seed`，按 `ADMIN_EMAIL` / `ADMIN_PASSWORD` 创建或更新管理员。
 8. 打印访问地址。
 
 重复执行是安全的：不覆盖已有有效配置，只补缺失项；bucket 初始化、迁移与管理员 seed 都是幂等的（seed 会按 `.env` 同步管理员密码）。
@@ -61,6 +61,7 @@ pnpm bootstrap --check-only        # 只检查环境，不改任何东西
 pnpm test   # 需要 postgres + redis（TESTING_* 配置）
 pnpm e2e    # 需要 postgres + redis + SeaweedFS，且首次需安装 Playwright 浏览器
 pnpm --filter @yongstack/e2e exec playwright install chromium
+pnpm verify # 无服务依赖的静态门禁 + web 构建
 ```
 
 分层与运行细节见 [testing.md](testing.md)。

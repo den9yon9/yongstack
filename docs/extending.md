@@ -10,7 +10,7 @@ pnpm gen usecase billing-checkout  # 跨域用例
 pnpm gen domain billing --dry-run  # 预览不落盘
 ```
 
-生成内容（domain 与 usecase 结构相同）：
+生成内容（domain 与 usecase 结构相同；domain 生成在 `domains/<name>/`，usecase 生成在 `usecases/<name>/`）：
 
 ```text
 domains/billing/

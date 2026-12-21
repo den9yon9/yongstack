@@ -28,7 +28,7 @@ pnpm e2e
 
 根命令 `pnpm test` 先跑自定义 ESLint 规则测试（`test:rules`），再执行 `turbo run test --concurrency=1`；每个包用 `bun --env-file=../../.env test --parallel=1`，所有包共享同一个 `TESTING_DATABASE_URL`（`beforeEach` 会 `TRUNCATE`）与 `TESTING_REDIS_URL`（`flushdb`）。
 
-串行是刻意的：并行会互相清数据；当前全量测试在十几秒量级，串行更稳定、日志更可读。分片方案与触发条件见 [tech-debt.md](tech-debt.md)。
+串行是刻意的：并行会互相清数据；当前全量测试在几十秒量级，串行更稳定、日志更可读。分片方案与触发条件见 [tech-debt.md](tech-debt.md)。
 
 ## 写新测试时怎么选层
 

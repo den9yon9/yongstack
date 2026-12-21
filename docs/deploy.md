@@ -84,7 +84,7 @@ Drizzle 没有 down migration，回滚以数据库备份为准。生产变更遵
 ## 安全清单
 
 - `.env.production` 权限 600，不提交仓库。
-- 只暴露 80/443；PostgreSQL/Redis 无宿主机端口。
+- 公网只暴露 80/443；observability（Grafana/Prometheus/Alertmanager）仅绑定 `127.0.0.1`；PostgreSQL/Redis 无宿主机端口。
 - 生产关闭 `/docs`（代码按 `NODE_ENV` 控制）。
 - 配置 `SENTRY_DSN`；配置 Alertmanager 通知渠道并定期演练。
 
