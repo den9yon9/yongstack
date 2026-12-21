@@ -140,6 +140,7 @@ export function createAuthRoutes(plugins: AdminPlugins) {
         const result = await loginAdminWithPhone(body.phone, body.code, {
           client: db,
           secret: phoneCodeSecret,
+          actorMeta: requestMeta(request, { trustProxy }),
         })
         if (result.isErr()) {
           switch (result.error) {

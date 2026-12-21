@@ -95,6 +95,25 @@ describe('outbox', () => {
     expect(count).toBe(1)
     const [row] = await db.select().from(schema.outboxEvents)
     expect(row.status).toBe('pending')
+    expect(row.attempts).toBe(1)
+    expect(row.lastError).toBe('stale processing reset')
+  })
+
+  test('marks stale processing events failed after max attempts', async () => {
+    await db.insert(schema.outboxEvents).values({
+      type: 'user.password_reset_requested',
+      payload: {},
+      status: 'processing',
+      attempts: 4,
+      updatedAt: new Date(Date.now() - 10 * 60 * 1000),
+    })
+
+    const count = await resetStaleProcessing(db)
+    expect(count).toBe(1)
+    const [row] = await db.select().from(schema.outboxEvents)
+    expect(row.status).toBe('failed')
+    expect(row.attempts).toBe(5)
+    expect(row.processedAt).not.toBeNull()
   })
 })
 

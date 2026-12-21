@@ -54,11 +54,13 @@ async function main(): Promise<void> {
     }
 
     const passwordHash = await hashPassword(env.ADMIN_PASSWORD)
+    // 与领域登录路径保持同一 email 规范化规则, 避免混合大小写 seed 后无法登录
+    const adminEmail = env.ADMIN_EMAIL.trim().toLowerCase()
     const [admin] = await db
       .insert(schema.users)
       .values({
         name: 'Administrator',
-        email: env.ADMIN_EMAIL,
+        email: adminEmail,
         passwordHash,
         emailVerifiedAt: new Date(),
       })

@@ -159,6 +159,9 @@ describe('loginAdminWithPassword', () => {
     )
     if (success.isErr()) throw success.error
     expect(success.value.user.id).toBe(user.id)
+    expect(success.value.user.lastLoginAt).not.toBeNull()
+    const [persisted] = await db.select().from(schema.users).where(eq(schema.users.id, user.id))
+    expect(persisted?.lastLoginAt).not.toBeNull()
 
     const logs = await db.select().from(schema.auditLogs).orderBy(schema.auditLogs.createdAt)
     expect(logs.map((log) => log.action)).toEqual([
@@ -215,10 +218,11 @@ describe('loginAdminWithPhone', () => {
     const denied = await loginAdminWithPhone(phone, '000000', {
       client: db,
       secret: PHONE_SECRET,
+      actorMeta,
     })
     expect(denied._unsafeUnwrapErr()).toBe('CODE_INVALID')
 
-    await createAdmin(db, { phone: '+8613800000994' })
+    const { user: admin } = await createAdmin(db, { phone: '+8613800000994' })
     const adminRequested = (
       await requestAdminLoginPhoneCode('+8613800000994', db, { secret: PHONE_SECRET })
     )._unsafeUnwrap()
@@ -227,8 +231,24 @@ describe('loginAdminWithPhone', () => {
     const success = await loginAdminWithPhone('+8613800000994', adminRequested.code, {
       client: db,
       secret: PHONE_SECRET,
+      actorMeta,
     })
     if (success.isErr()) throw success.error
     expect(success.value.access.roles).toEqual(['admin'])
+    expect(success.value.user.lastLoginAt).not.toBeNull()
+    const [persisted] = await db.select().from(schema.users).where(eq(schema.users.id, admin.id))
+    expect(persisted?.lastLoginAt).not.toBeNull()
+
+    const logs = await db.select().from(schema.auditLogs).orderBy(schema.auditLogs.createdAt)
+    expect(logs.map((log) => log.action)).toEqual(['admin.login.failure', 'admin.login.success'])
+  })
+
+  test('does not send a code to disabled admins', async () => {
+    const phone = '+8613800000995'
+    const { user } = await createAdmin(db, { phone })
+    await db.update(schema.users).set({ isActive: false }).where(eq(schema.users.id, user.id))
+
+    const requested = await requestAdminLoginPhoneCode(phone, db, { secret: PHONE_SECRET })
+    expect(requested._unsafeUnwrap()).toBeNull()
   })
 })

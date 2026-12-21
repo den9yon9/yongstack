@@ -54,6 +54,25 @@ export type AdminPhoneLoginFlowError =
   PhoneVerifyCodeError | 'PHONE_NOT_REGISTERED' | 'ACCOUNT_DISABLED' | 'FORBIDDEN'
 export type { CodeRequestedTooSoonError }
 
+async function recordAdminLoginFailure(
+  client: DbClient,
+  actorMeta: ActorMeta,
+  reason: string,
+  details: Record<string, unknown>,
+  targetId?: string,
+): Promise<void> {
+  await recordAudit(
+    {
+      action: 'admin.login.failure',
+      targetType: 'user',
+      ...(targetId === undefined ? {} : { targetId }),
+      diff: { ...details, reason },
+      ...actorMeta,
+    },
+    client,
+  )
+}
+
 // app 端注册: 建号 + 默认角色 + 欢迎邮件/验证邮件事件(同事务) + 最近登录。
 // 会话签发(cookie/redis)留在 apps, 这里只产出用户与访问上下文。
 export async function registerAccount(
@@ -135,33 +154,20 @@ export async function loginAdminWithPassword(
   const result = await loginUser(input, client)
   if (result.isErr()) {
     // 登录失败无法定位 actor, 只记录尝试的邮箱
-    await recordAudit(
-      {
-        action: 'admin.login.failure',
-        targetType: 'user',
-        diff: { email: input.email, reason: result.error },
-        ...actorMeta,
-      },
-      client,
-    )
+    await recordAdminLoginFailure(client, actorMeta, result.error, { email: input.email })
     return err(result.error)
   }
 
   const user = result.value
   const access = await getUserAccess(user.id, client)
   if (!access.permissions.includes(ADMIN_ACCESS_PERMISSION)) {
-    await recordAudit(
-      {
-        action: 'admin.login.failure',
-        targetType: 'user',
-        diff: { email: input.email, reason: 'FORBIDDEN' },
-        ...actorMeta,
-      },
-      client,
-    )
+    await recordAdminLoginFailure(client, actorMeta, 'FORBIDDEN', { email: input.email })
     return err('FORBIDDEN')
   }
 
+  const lastLoginAt = new Date()
+  await updateLastLogin(user.id, client)
+  user.lastLoginAt = lastLoginAt
   await recordAudit(
     {
       actorId: user.id,
@@ -222,7 +228,7 @@ export async function requestAdminLoginPhoneCode(
   opts: { secret: string; fixedCode?: string },
 ): Promise<Result<{ code: string } | null, CodeRequestedTooSoonError | 'CODE_RATE_LIMITED'>> {
   const user = await findUserByPhone(phone, client)
-  if (!user || user.phoneVerifiedAt === null) return ok(null)
+  if (!user || user.phoneVerifiedAt === null || !user.isActive) return ok(null)
 
   const access = await getUserAccess(user.id, client)
   if (!access.permissions.includes(ADMIN_ACCESS_PERMISSION)) return ok(null)
@@ -238,17 +244,57 @@ export async function requestAdminLoginPhoneCode(
 export async function loginAdminWithPhone(
   phoneInput: string,
   code: string,
-  opts: { client: DbClient; secret: string },
+  opts: { client: DbClient; secret: string; actorMeta: ActorMeta },
 ): Promise<Result<AuthenticatedAccess, AdminPhoneLoginFlowError>> {
-  const { client, secret } = opts
+  const { client, secret, actorMeta } = opts
   const verified = await verifyPhoneLoginCode(phoneInput, code, secret, client)
-  if (verified.isErr()) return err(verified.error)
+  if (verified.isErr()) {
+    await recordAdminLoginFailure(client, actorMeta, verified.error, { phone: phoneInput.trim() })
+    return err(verified.error)
+  }
 
   const user = await findUserByPhone(verified.value.phone, client)
-  if (!user || user.phoneVerifiedAt === null) return err('PHONE_NOT_REGISTERED')
-  if (!user.isActive) return err('ACCOUNT_DISABLED')
+  if (!user || user.phoneVerifiedAt === null) {
+    await recordAdminLoginFailure(client, actorMeta, 'PHONE_NOT_REGISTERED', {
+      phone: verified.value.phone,
+    })
+    return err('PHONE_NOT_REGISTERED')
+  }
+  if (!user.isActive) {
+    await recordAdminLoginFailure(
+      client,
+      actorMeta,
+      'ACCOUNT_DISABLED',
+      { phone: verified.value.phone },
+      user.id,
+    )
+    return err('ACCOUNT_DISABLED')
+  }
 
   const access = await getUserAccess(user.id, client)
-  if (!access.permissions.includes(ADMIN_ACCESS_PERMISSION)) return err('FORBIDDEN')
+  if (!access.permissions.includes(ADMIN_ACCESS_PERMISSION)) {
+    await recordAdminLoginFailure(
+      client,
+      actorMeta,
+      'FORBIDDEN',
+      { phone: verified.value.phone },
+      user.id,
+    )
+    return err('FORBIDDEN')
+  }
+
+  const lastLoginAt = new Date()
+  await updateLastLogin(user.id, client)
+  user.lastLoginAt = lastLoginAt
+  await recordAudit(
+    {
+      actorId: user.id,
+      action: 'admin.login.success',
+      targetType: 'user',
+      targetId: user.id,
+      ...actorMeta,
+    },
+    client,
+  )
   return ok({ user, access })
 }

@@ -69,12 +69,25 @@ export async function claimOutboxEvents(client: DbClient, limit = 20): Promise<O
   }))
 }
 
-// 进程崩溃会留下 processing 事件; 超过阈值复位为 pending 重投。
+// 进程崩溃会留下 processing 事件; 超过阈值复位重投, 并递增 attempts,
+// 超过上限转 failed 避免毒丸事件无限重试。
 export async function resetStaleProcessing(client: DbClient): Promise<number> {
   const staleSeconds = Math.floor(STALE_PROCESSING_MS / 1000)
-  const rows = await client.execute<Record<string, unknown>>(sql`
+  const rows = await client.execute<{ id: string }>(sql`
     UPDATE outbox_events
-    SET status = 'pending', updated_at = now()
+    SET
+      attempts = attempts + 1,
+      status = CASE
+        WHEN attempts + 1 >= ${OUTBOX_MAX_ATTEMPTS} THEN 'failed'::outbox_event_status
+        ELSE 'pending'::outbox_event_status
+      END,
+      available_at = now(),
+      processed_at = CASE
+        WHEN attempts + 1 >= ${OUTBOX_MAX_ATTEMPTS} THEN now()
+        ELSE NULL
+      END,
+      last_error = 'stale processing reset',
+      updated_at = now()
     WHERE status = 'processing'
       AND updated_at < now() - (${staleSeconds} || ' seconds')::interval
     RETURNING id

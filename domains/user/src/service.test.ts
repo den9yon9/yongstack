@@ -282,6 +282,19 @@ describe('phone login codes', () => {
     expect(replay.isErr()).toBe(true)
   })
 
+  test('consumes a code atomically under concurrent verification', async () => {
+    const requested = await requestPhoneLoginCode(phone, PHONE_SECRET, db)
+    if (requested.isErr()) throw requested.error
+
+    const results = await Promise.all([
+      verifyPhoneLoginCode(phone, requested.value.code, PHONE_SECRET, db),
+      verifyPhoneLoginCode(phone, requested.value.code, PHONE_SECRET, db),
+    ])
+    expect(results.filter((result) => result.isOk())).toHaveLength(1)
+    const failed = results.find((result) => result.isErr())
+    expect(failed?.isErr() && failed.error).toBe('CODE_INVALID')
+  })
+
   test('blocks immediate resend and locks after too many attempts', async () => {
     await requestPhoneLoginCode(phone, PHONE_SECRET, db)
     const again = await requestPhoneLoginCode(phone, PHONE_SECRET, db)

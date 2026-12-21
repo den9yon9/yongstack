@@ -379,11 +379,14 @@ export async function requestPhoneLoginCode(
   })
 }
 
-async function consumePhoneLoginCode(id: string, client: DbClient): Promise<void> {
-  await client
+// 条件消费: 只有尚未消费的行才能置位, 并发校验同一验证码最多一个请求成功。
+async function consumePhoneLoginCode(id: string, client: DbClient): Promise<boolean> {
+  const rows = await client
     .update(schema.phoneLoginCodes)
     .set({ consumedAt: new Date() })
-    .where(eq(schema.phoneLoginCodes.id, id))
+    .where(and(eq(schema.phoneLoginCodes.id, id), isNull(schema.phoneLoginCodes.consumedAt)))
+    .returning({ id: schema.phoneLoginCodes.id })
+  return rows.length > 0
 }
 
 async function incrementPhoneCodeAttempts(id: string, client: DbClient): Promise<number> {
@@ -428,7 +431,8 @@ export async function verifyPhoneLoginCode(
     return err('CODE_INVALID')
   }
 
-  await consumePhoneLoginCode(row.id, client)
+  const consumed = await consumePhoneLoginCode(row.id, client)
+  if (!consumed) return err('CODE_INVALID')
   return ok({ phone })
 }
 

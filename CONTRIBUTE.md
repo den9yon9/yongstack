@@ -84,6 +84,7 @@ const result = await withIdempotency({ scope, key, requestHash }, db, async (tx)
 - 崩溃即整体回滚，重试是干净的重新执行；重放返回缓存响应。
 - 并发请求在 `(scope, key)` 唯一索引上短暂阻塞后拿到缓存结果。
 - handler 约束：只写 DB；业务校验尽量放在进入幂等区之前。
+- TTL 说明：记录写入时带 24h `expiresAt`，但当前冲突查询不按 `expiresAt` 拒绝；物理清理按 `RETENTION_IDEMPOTENCY_DAYS`（默认 7 天）删除已过期记录。也就是说同一 `(scope, key)` 的实际幂等窗口约为 TTL + 保留期；当前仅 `forgot-password` 使用，重放返回 202 无副作用，若未来需要严格 TTL 过期语义再改 helper。
 
 ## 新增路由（apps/*/src/routes/）
 
@@ -122,6 +123,13 @@ createEnv() → createDeps(env) → buildApp(options) → createPlugins(options)
 - `buildApp(options)` 与 `import.meta.main` 分离：生产入口构造 deps，测试直接注入 test 依赖（db/redis/secret），测试文件零 env 依赖。
 - 路由工厂的插件参数类型：`Omit<AppOptions, 'corsOrigin'>`。
 
+### 会话权限快照
+
+- 会话在 Redis 中保存 `roles` / `permissions` 快照，TTL 24h；`isAdmin` / `hasPermission` 只读这份快照。
+- Redis 不可用时 session 读取失败按未登录处理（fail-closed），不会放行旧权限。
+- 角色/权限/用户状态/密码变更在 DB 提交后由 apps 撤销相关会话；这是提交后的外部副作用，失败时由接口报错并允许重试。极端情况下（提交后恰好 Redis 故障或进程崩溃），旧会话可能存活到 TTL 过期或用户访问 `/auth/me` 刷新权限快照。
+- 单机单副本模板接受这一取舍：不维护额外的权限版本号/每请求校验。若将来多副本部署或安全要求提高，再引入版本化权限缓存作为触发条件。
+
 ## 后台准入与自定义角色
 
 - 后台登录与 `isAdmin` 守卫看 **`admin:access` 权限**，不看角色码；拥有该权限的自定义角色也能登录管理端。
@@ -135,11 +143,13 @@ createEnv() → createDeps(env) → buildApp(options) → createPlugins(options)
 - handler 只消费纯数据 `(data, logger)`，放在领域内。
 - BullMQ 适配（createWorker/createDispatcher/Redis 连接）在 `apps/worker`；消费者在 `registry.ts` 注册；生产方在 app 侧 `createQueue`。
 - 跨域副作用优先写 outbox 事件（与业务写入同事务），由 worker 异步投递；事件→通知渠道的映射放 `usecases/notifications`，模板与发送放 `apps/worker`。
-- 事件投递语义为 at-least-once：下游需幂等（邮件用确定性 jobId 去重）。
+- outbox 的 `delivered` 表示事件已成功转交给 BullMQ（入队），不等价于最终发送成功：后续重试由队列负责，失败任务可在管理端队列页查看。`resetStaleProcessing` 复位遗留 `processing` 事件时会递增 `attempts`，达到上限转 `failed`；Redis 持久化与失败队列监控是投递保证的一部分，需要端到端确认时再扩展 consumer ack/对账。
+- 事件语义为 at-least-once：下游需幂等（邮件用确定性 jobId 去重）。
+- 管理端队列详情会对 `data` / `opts` / `returnvalue` 中的敏感键与 URL token 做脱敏；`queues:read` / `queues:write` 仍是高信任运维权限，不应对不可信角色开放。
 
 ## 限流
 
-- 认证接口用 `plugins.authRateLimit`（按 IP），业务写接口用 `plugins.apiRateLimit`（登录用户按 `userId`，未登录回退 IP）。
+- 认证接口用 `plugins.authRateLimit`（按 IP），业务写接口用 `plugins.apiRateLimit`（登录用户按 `userId`，未登录回退 IP）。强制要求覆盖认证、昂贵或敏感写接口；低风险自助写接口（如改资料、会话管理）按需配置，不要求所有写路由都加限流。
 - 只允许**路由级** `rateLimit` 宏，不要配置 nazli 顶层 `limit/window`：顶层规则会生成全局 onRequest 计数，可能误伤所有接口。
 - 限流必须 `.use()` 在 session 插件之后，才能按 `userId` 计数。
 - 上限来自 env `AUTH_RATE_LIMIT_PER_MINUTE` / `API_RATE_LIMIT_PER_MINUTE`。

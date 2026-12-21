@@ -83,6 +83,27 @@ const QueueJobListQuerySchema = t.Composite([
 const JobActionResponseSchema = t.Object({ ok: t.Boolean() })
 const SchedulerRunResponseSchema = t.Object({ jobId: t.Union([t.String(), t.Null()]) })
 
+// 管理端默认只读权限也不应看到任务 payload 里的敏感字段(校验/重置令牌等)。
+const SENSITIVE_KEY_RE = /(token|password|secret|authorization|cookie|passcode|otp|^code$)/i
+const URL_SECRET_QUERY_RE = /([?&](?:token|code|password|secret)=)[^&#\s]+/gi
+
+export function redactQueueValue(value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') {
+    return value.replace(URL_SECRET_QUERY_RE, '$1[REDACTED]')
+  }
+  if (depth >= 8) return '[TRUNCATED]'
+  if (Array.isArray(value)) return value.map((item) => redactQueueValue(item, depth + 1))
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, nested]) => [
+        key,
+        SENSITIVE_KEY_RE.test(key) ? '[REDACTED]' : redactQueueValue(nested, depth + 1),
+      ]),
+    )
+  }
+  return value
+}
+
 export function createQueueRoutes(plugins: AdminPlugins) {
   const { apiRateLimitPerMinute } = plugins
 
@@ -204,7 +225,13 @@ export function createQueueRoutes(plugins: AdminPlugins) {
         try {
           const job = await getQueueJob(queue, params.id)
           if (!job) return status(404, { error: 'JOB_NOT_FOUND', message: i18n('Job not found') })
-          return { ...job, id: job.id ?? null }
+          return {
+            ...job,
+            id: job.id ?? null,
+            data: redactQueueValue(job.data),
+            opts: redactQueueValue(job.opts) as Record<string, unknown>,
+            returnvalue: redactQueueValue(job.returnvalue),
+          }
         } catch (err) {
           plugins.logger.error(
             { err, queue: params.name, jobId: params.id },
@@ -226,7 +253,8 @@ export function createQueueRoutes(plugins: AdminPlugins) {
         detail: {
           tags: ['Admin/Queues'],
           summary: '队列 job 详情',
-          description: '查看 payload、失败原因与堆栈。\n\n- 需要 queues:read 权限',
+          description:
+            '查看 payload、失败原因与堆栈（敏感字段已脱敏）。\n\n- 需要 queues:read 权限',
         },
       },
     )
