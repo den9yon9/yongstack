@@ -208,9 +208,13 @@ export function createSessionStore(redis: Redis): SessionStore {
         userAgent: input.userAgent ?? null,
         ip: input.ip ?? null,
       }
-      await redis.set(`session:${sessionId}`, JSON.stringify(session), 'EX', SESSION_TTL_SECONDS)
-      await redis.sadd(userSessionsKey(input.userId), sessionId)
-      await redis.expire(userSessionsKey(input.userId), SESSION_TTL_SECONDS)
+      // pipeline: 会话写 + 索引登记 + 索引续期一次往返, 且不会死在中间留下无 TTL 的索引 key
+      await redis
+        .pipeline()
+        .set(`session:${sessionId}`, JSON.stringify(session), 'EX', SESSION_TTL_SECONDS)
+        .sadd(userSessionsKey(input.userId), sessionId)
+        .expire(userSessionsKey(input.userId), SESSION_TTL_SECONDS)
+        .exec()
       return sessionId
     },
     async read(sessionId) {
@@ -230,26 +234,30 @@ export function createSessionStore(redis: Redis): SessionStore {
     },
     async destroy(sessionId) {
       if (!sessionId) return
-      const session = parseSession(await redis.get(`session:${sessionId}`))
-      await redis.del(`session:${sessionId}`)
+      const results = await redis
+        .pipeline()
+        .get(`session:${sessionId}`)
+        .del(`session:${sessionId}`)
+        .exec()
+      const session = parseSession((results?.[0]?.[1] as string | null | undefined) ?? null)
       if (session) await redis.srem(userSessionsKey(session.userId), sessionId)
     },
     async destroyAllForUser(userId) {
       const key = userSessionsKey(userId)
       const members = await redis.smembers(key)
-      if (members.length > 0) {
-        await redis.del(...members.map((id) => `session:${id}`))
-      }
-      await redis.del(key)
+      // 会话 key 与索引 key 一次 DEL, 空列表时等价于只删索引
+      await redis.del(...members.map((id) => `session:${id}`), key)
     },
     async destroyOtherSessions(userId, keepSessionId) {
       const key = userSessionsKey(userId)
       const members = await redis.smembers(key)
       const others = members.filter((id) => id !== keepSessionId)
-      if (others.length > 0) {
-        await redis.del(...others.map((id) => `session:${id}`))
-        await redis.srem(key, ...others)
-      }
+      if (others.length === 0) return
+      await redis
+        .pipeline()
+        .del(...others.map((id) => `session:${id}`))
+        .srem(key, ...others)
+        .exec()
     },
     async updateAccess(sessionId, access) {
       if (!sessionId) return
