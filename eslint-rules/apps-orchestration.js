@@ -4,7 +4,7 @@
 // - apps 表现层(worker 除外)可以直调"单个 domain"的读/写;
 // - 出现 2 个及以上 domain(含 audit)必须进 usecases/;
 // - 已经调用 usecase 时, withAudit/recordAudit 应留在 usecase 内;
-// - apps 不得直接使用 withTransaction。
+// - apps 不得直接使用 withTransaction / withAudit / withIdempotency(事务/幂等边界属于 usecase)。
 //
 // 这是文件级启发式规则: 一个文件只服务一个资源时最准确。
 // worker 是 outbox/维护任务的组合根, 允许跨域消费, 因此排除。
@@ -77,6 +77,8 @@ const rule = {
         'withTransaction is forbidden in apps presentation code. Atomic cross-domain writes belong in usecases/<name>; call one usecase instead.',
       withAudit:
         'withAudit is forbidden in apps presentation code. Put the business write + audit into a usecase so every caller is audited consistently.',
+      withIdempotency:
+        'withIdempotency is forbidden in apps presentation code. The idempotency transaction boundary belongs in usecases/<name>; the controller only forwards the Idempotency-Key header. See CONTRIBUTE.md §幂等.',
     },
   },
   create(context) {
@@ -113,6 +115,9 @@ const rule = {
         }
         if (callee.name === 'withAudit') {
           context.report({ node, messageId: 'withAudit' })
+        }
+        if (callee.name === 'withIdempotency') {
+          context.report({ node, messageId: 'withIdempotency' })
         }
       },
       'Program:exit'() {

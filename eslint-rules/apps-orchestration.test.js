@@ -142,5 +142,14 @@ tester.run('apps-orchestration/no-cross-domain', plugin.rules['no-cross-domain']
       `,
       errors: [{ messageId: 'withAudit' }],
     },
+    // apps 路由禁止 withIdempotency(幂等边界属于 usecase)
+    {
+      filename: route('app-api', 'user.ts'),
+      code: `
+        import { withIdempotency } from '@yongstack/idempotency'
+        withIdempotency({ scope: 'x', key: 'k', requestHash: 'h' }, db, fn)
+      `,
+      errors: [{ messageId: 'withIdempotency' }],
+    },
   ],
 })

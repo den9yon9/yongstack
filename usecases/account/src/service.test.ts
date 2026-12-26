@@ -8,6 +8,7 @@ import {
   PASSWORD_RESET_REQUESTED_EVENT,
   requestEmailVerification,
   requestPasswordReset,
+  requestPasswordResetWithIdempotency,
   resetPassword,
   verifyEmail,
 } from './service'
@@ -75,5 +76,77 @@ describe('verification and reset flows', () => {
       db,
     )
     expect(resetResult.isOk()).toBe(true)
+  })
+})
+
+describe('idempotent forgot-password', () => {
+  test('falls back to a plain request without a key', async () => {
+    await seedUser('nokey@example.com')
+
+    const result = await requestPasswordResetWithIdempotency('nokey@example.com', db)
+    expect(result.isOk()).toBe(true)
+
+    const records = await db.select().from(schema.idempotencyKeys)
+    expect(records).toEqual([])
+
+    const events = await db.select().from(schema.outboxEvents)
+    const resetEvents = events.filter((event) => event.type === PASSWORD_RESET_REQUESTED_EVENT)
+    expect(resetEvents).toHaveLength(1)
+  })
+
+  test('replays the cached response for the same key', async () => {
+    await seedUser('idem@example.com')
+    const key = 'idem-key-1'
+
+    const first = await requestPasswordResetWithIdempotency('idem@example.com', db, {
+      idempotencyKey: key,
+    })
+    expect(first.isOk()).toBe(true)
+
+    const second = await requestPasswordResetWithIdempotency('idem@example.com', db, {
+      idempotencyKey: key,
+    })
+    expect(second.isOk()).toBe(true)
+
+    const records = await db.select().from(schema.idempotencyKeys)
+    expect(records).toHaveLength(1)
+    expect(records[0]?.scope).toBe('auth.forgot-password')
+    expect(records[0]?.status).toBe('completed')
+    expect(records[0]?.statusCode).toBe(202)
+
+    // 重放是缓存命中: 不产生第二个重置令牌/事件
+    const events = await db.select().from(schema.outboxEvents)
+    const resetEvents = events.filter((event) => event.type === PASSWORD_RESET_REQUESTED_EVENT)
+    expect(resetEvents).toHaveLength(1)
+  })
+
+  test('rejects the same key with a different request body', async () => {
+    await seedUser('mismatch@example.com')
+    const key = 'idem-key-2'
+
+    const first = await requestPasswordResetWithIdempotency('mismatch@example.com', db, {
+      idempotencyKey: key,
+    })
+    expect(first.isOk()).toBe(true)
+
+    const mismatch = await requestPasswordResetWithIdempotency('other@example.com', db, {
+      idempotencyKey: key,
+    })
+    if (!mismatch.isErr()) throw new Error('expected error')
+    expect(mismatch.error).toBe('IDEMPOTENCY_MISMATCH')
+  })
+
+  test('unknown emails still resolve without leaking registration state', async () => {
+    const result = await requestPasswordResetWithIdempotency('ghost@example.com', db, {
+      idempotencyKey: 'ghost-key',
+    })
+    expect(result.isOk()).toBe(true)
+
+    const records = await db.select().from(schema.idempotencyKeys)
+    expect(records).toHaveLength(1)
+
+    const events = await db.select().from(schema.outboxEvents)
+    const resetEvents = events.filter((event) => event.type === PASSWORD_RESET_REQUESTED_EVENT)
+    expect(resetEvents).toHaveLength(0)
   })
 })

@@ -1,6 +1,11 @@
 import type { Static } from '@sinclair/typebox'
 import { type DbClient, withTransaction } from '@yongstack/database'
 import {
+  hashIdempotencyRequest,
+  type IdempotencyError,
+  withIdempotency,
+} from '@yongstack/idempotency'
+import {
   EMAIL_VERIFICATION_REQUESTED_EVENT,
   PASSWORD_RESET_REQUESTED_EVENT,
   recordOutboxEvent,
@@ -137,6 +142,42 @@ export async function requestPasswordReset(
     })
     return ok(created)
   })
+}
+
+const FORGOT_PASSWORD_IDEMPOTENCY_SCOPE = 'auth.forgot-password'
+
+export type ForgotPasswordError = IdempotencyError
+
+// 幂等忘记密码: 幂等边界(占位 + 业务写 + 结果回填)收敛在本用例,
+// 控制器只透传 Idempotency-Key 头, 不感知事务语义。
+// - 带 key: 单事务幂等执行, 崩溃整体回滚, 重放返回缓存响应(202)。
+// - 无 key: 退化为普通请求, 保持原语义。
+// 业务校验在进入幂等区之前完成; requestPasswordReset 无业务错误码,
+// 不存在邮箱只静默跳过, 两种路径都返回 202(不泄露注册状态)。
+export async function requestPasswordResetWithIdempotency(
+  email: string,
+  client: DbClient,
+  opts: { locale?: string; idempotencyKey?: string } = {},
+): Promise<Result<void, ForgotPasswordError>> {
+  if (opts.idempotencyKey === undefined || opts.idempotencyKey.length === 0) {
+    await requestPasswordReset(email, client, { locale: opts.locale })
+    return ok(undefined)
+  }
+
+  const result = await withIdempotency(
+    {
+      scope: FORGOT_PASSWORD_IDEMPOTENCY_SCOPE,
+      key: opts.idempotencyKey,
+      requestHash: hashIdempotencyRequest({ email }),
+    },
+    client,
+    async (tx) => {
+      await requestPasswordReset(email, tx, { locale: opts.locale })
+      return { statusCode: 202, body: {} }
+    },
+  )
+  if (result.isErr()) return err(result.error)
+  return ok(undefined)
 }
 
 export async function resetPassword(

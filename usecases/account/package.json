@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@yongstack/database": "workspace:*",
+    "@yongstack/idempotency": "workspace:*",
     "@yongstack/outbox": "workspace:*",
     "@yongstack/rbac": "workspace:*",
     "@yongstack/shared": "workspace:*",

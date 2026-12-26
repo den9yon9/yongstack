@@ -1,13 +1,12 @@
 import {
   changePassword,
   requestEmailVerification,
-  requestPasswordReset,
+  requestPasswordResetWithIdempotency,
   resetPassword,
   verifyEmail,
 } from '@yongstack/account'
 import { loginWithPassword, registerAccount } from '@yongstack/auth'
 import { resolveRequestLocale } from '@yongstack/http'
-import { hashIdempotencyRequest, withIdempotency } from '@yongstack/idempotency'
 import { clearSessionCookie, sessionCookieFrom, startSession } from '@yongstack/session'
 import { assertNever, ErrorResponse } from '@yongstack/shared'
 import * as UserModel from '@yongstack/user/model'
@@ -181,27 +180,14 @@ export function createUserRoutes(plugins: AppPlugins) {
       '/forgot-password',
       async ({ body, db, request, headers, i18n }) => {
         const locale = requestLocale(request)
-        const idempotencyKey = headers['idempotency-key']
-
-        // 无幂等键: 保持原语义, 不做幂等控制
-        if (idempotencyKey === undefined || idempotencyKey.length === 0) {
-          await requestPasswordReset(body.email, db, { locale })
-          return status(202)
-        }
-
-        // 幂等执行(单事务): 占位 + 重置令牌/事件写入同一事务, 崩溃整体回滚, 重试干净重来。
-        const result = await withIdempotency(
-          {
-            scope: 'auth.forgot-password',
-            key: idempotencyKey,
-            requestHash: hashIdempotencyRequest({ email: body.email }),
-          },
-          db,
-          async (tx) => {
-            await requestPasswordReset(body.email, tx, { locale })
-            return { statusCode: 202, body: {} }
-          },
-        )
+        // 幂等边界在 usecase 内: 占位 + 令牌/事件写 + 结果回填同一事务;
+        // 无 Idempotency-Key 时退化为普通请求, 不做幂等控制。
+        const result = await requestPasswordResetWithIdempotency(body.email, db, {
+          locale,
+          ...(headers['idempotency-key'] === undefined
+            ? {}
+            : { idempotencyKey: headers['idempotency-key'] }),
+        })
 
         if (result.isErr()) {
           switch (result.error) {
