@@ -152,6 +152,7 @@ export async function presignMediaUpload(
 }
 
 export interface ConfirmMediaUploadInput {
+  // 客户端自声明的校验和: 仅随元数据记录, 服务端不下载对象校验其内容(大小/类型在 head() 校验)。
   checksum?: string
   width?: number
   height?: number
