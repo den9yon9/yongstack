@@ -104,12 +104,18 @@ export function createSessionPlugin(options: SessionPluginOptions) {
           const ttl = await redis.ttl(`session:${sessionId}`)
           if (ttl > 0 && ttl < SESSION_TTL_SECONDS / 2) {
             const refreshed: Session = { ...session, lastSeenAt: new Date().toISOString() }
-            await redis.set(
+            // XX: 仅当 key 仍存在时续期。GET 与 SET 之间会话若已被并发撤销(改密码/
+            // 管理员收权)或自然过期, 不再把旧快照写回复活; 结果为 null 时按未登录处理。
+            const renewed = await redis.set(
               `session:${sessionId}`,
               JSON.stringify(refreshed),
               'EX',
               SESSION_TTL_SECONDS,
+              'XX',
             )
+            if (renewed === null) {
+              return { session: null } satisfies { session: Session | null }
+            }
             setSessionCookie(sessionCookie, sessionId, isProduction)
             return { session: refreshed } satisfies { session: Session | null }
           }
@@ -208,12 +214,14 @@ export function createSessionStore(redis: Redis): SessionStore {
         userAgent: input.userAgent ?? null,
         ip: input.ip ?? null,
       }
-      // pipeline: 会话写 + 索引登记 + 索引续期一次往返, 且不会死在中间留下无 TTL 的索引 key
+      // pipeline: 索引登记/续期在前, 会话写在最后。任一步失败时, 最坏结果是
+      // "索引里有死 id"(listForUser 过滤 null, 无害), 而不是"会话存活但不在索引"
+      // —— 后者会让 destroyAllForUser/destroyOtherSessions 撤销不到它。
       await redis
         .pipeline()
-        .set(`session:${sessionId}`, JSON.stringify(session), 'EX', SESSION_TTL_SECONDS)
         .sadd(userSessionsKey(input.userId), sessionId)
         .expire(userSessionsKey(input.userId), SESSION_TTL_SECONDS)
+        .set(`session:${sessionId}`, JSON.stringify(session), 'EX', SESSION_TTL_SECONDS)
         .exec()
       return sessionId
     },
@@ -268,7 +276,14 @@ export function createSessionStore(redis: Redis): SessionStore {
         roles: access.roles,
         permissions: access.permissions,
       }
-      await redis.set(`session:${sessionId}`, JSON.stringify(updated), 'EX', SESSION_TTL_SECONDS)
+      // XX: 会话在 GET 与 SET 之间被并发撤销时不再复活(权限快照刷新与撤销互斥)
+      await redis.set(
+        `session:${sessionId}`,
+        JSON.stringify(updated),
+        'EX',
+        SESSION_TTL_SECONDS,
+        'XX',
+      )
     },
   }
 }

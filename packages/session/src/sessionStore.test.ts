@@ -128,4 +128,16 @@ describe('updateAccess', () => {
     })
     expect(await redis.smembers('session:user:u-1')).toEqual([sessionId])
   })
+
+  test('does not resurrect a destroyed session (revocation wins over snapshot refresh)', async () => {
+    const store = createSessionStore(redis)
+    const sessionId = await store.create(input('u-1', ['member'], []))
+
+    await store.destroy(sessionId)
+    await store.updateAccess(sessionId, { roles: ['admin'], permissions: ['admin:access'] })
+
+    expect(await store.read(sessionId)).toBeNull()
+    // 索引同样不残留
+    expect(await redis.smembers('session:user:u-1')).toEqual([])
+  })
 })
