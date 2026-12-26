@@ -26,4 +26,12 @@ describe('securityHeaders', () => {
     expect(dev.headers.get('strict-transport-security')).toBeNull()
     expect(prod.headers.get('strict-transport-security')).toContain('max-age=31536000')
   })
+
+  test('locks down CSP only in production (dev keeps /docs usable)', async () => {
+    const dev = await buildApp(false).handle(new Request(url))
+    const prod = await buildApp(true).handle(new Request(url))
+
+    expect(dev.headers.get('content-security-policy')).toBeNull()
+    expect(prod.headers.get('content-security-policy')).toContain("default-src 'none'")
+  })
 })

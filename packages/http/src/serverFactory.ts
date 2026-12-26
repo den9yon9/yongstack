@@ -6,6 +6,9 @@ export interface StartServerOptions {
   port: number
   logger: Logger
   serviceName: string
+  // 请求体上限(字节): Bun 在流式接收阶段即拒绝超限请求(413), 先于业务层缓冲进内存。
+  // 必须大于运行时设置 upload.maxBytes 允许的最大值, 否则调大设置后上传会被传输层拒绝。
+  maxRequestBodySize?: number
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -22,10 +25,11 @@ function resolveRequestId(request: Request): string {
 }
 
 export function startServer<App extends AnyElysia>(app: App, options: StartServerOptions): void {
-  const { port, logger, serviceName } = options
+  const { port, logger, serviceName, maxRequestBodySize } = options
   app.compile()
   app.server = Bun.serve({
     port,
+    ...(maxRequestBodySize === undefined ? {} : { maxRequestBodySize }),
     fetch: (request) => runWithRequestId(resolveRequestId(request), () => app.handle(request)),
   })
   logger.info({ port, service: serviceName }, 'API listening')

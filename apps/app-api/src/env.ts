@@ -51,6 +51,10 @@ const appEnvSchema = Type.Object({
   AUTH_RATE_LIMIT_PER_MINUTE: Type.String({ pattern: '^\\d+$', default: '20' }),
   // 通用业务接口限流(次/分钟): 文件上传等写接口使用, 按用户/IP 计数
   API_RATE_LIMIT_PER_MINUTE: Type.String({ pattern: '^\\d+$', default: '120' }),
+  // 请求体上限(字节): Bun 流式接收阶段拒绝超限(413), 先于业务层缓冲进内存。
+  // 默认等于 upload.maxBytes 设置的 schema 上限(100MB), 保证默认配置不被传输层拒绝;
+  // 上传体积的业务规则仍由运行时设置控制。调低时须保证 > upload.maxBytes。
+  MAX_BODY_BYTES: Type.String({ pattern: '^\\d+$', default: '104857600' }),
   // 验证码 HMAC 密钥; 未设置时回退 SESSION_SECRET
   PHONE_CODE_SECRET: Type.Optional(Type.String({ minLength: 32 })),
   // 仅开发/测试: 固定验证码, 便于 e2e; 生产禁止

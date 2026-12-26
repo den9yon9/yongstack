@@ -134,6 +134,7 @@ if (import.meta.main) {
     serviceName: 'admin',
     port: Number(env.ADMIN_PORT),
     logger: deps.logger,
+    maxRequestBodySize: Number(env.MAX_BODY_BYTES),
   })
 }
 

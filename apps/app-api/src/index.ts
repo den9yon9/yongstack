@@ -128,6 +128,7 @@ if (import.meta.main) {
     serviceName: 'app',
     port: Number(env.APP_PORT),
     logger: deps.logger,
+    maxRequestBodySize: Number(env.MAX_BODY_BYTES),
   })
 }
 

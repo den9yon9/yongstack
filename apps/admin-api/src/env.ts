@@ -53,6 +53,9 @@ const adminEnvSchema = Type.Object({
   AUTH_RATE_LIMIT_PER_MINUTE: Type.String({ pattern: '^\\d+$', default: '20' }),
   // 通用后台写接口限流(次/分钟): 按管理员/IP 计数
   API_RATE_LIMIT_PER_MINUTE: Type.String({ pattern: '^\\d+$', default: '120' }),
+  // 请求体上限(字节): Bun 流式接收阶段拒绝超限(413), 先于业务层缓冲进内存。
+  // 后台无大上传场景, 默认 8MB; 调低时须保证覆盖全部接口 body。
+  MAX_BODY_BYTES: Type.String({ pattern: '^\\d+$', default: '8388608' }),
   // 验证码 HMAC 密钥; 未设置时回退 SESSION_SECRET
   PHONE_CODE_SECRET: Type.Optional(Type.String({ minLength: 32 })),
   // 仅开发/测试: 固定验证码, 便于 e2e; 生产禁止
