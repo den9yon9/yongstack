@@ -17,15 +17,6 @@ import { Elysia, status, t } from 'elysia'
 
 import { type AdminPlugins } from '../plugins'
 
-const PresignResponseSchema = t.Object({
-  fileId: t.String({ format: 'uuid' }),
-  key: t.String(),
-  publicUrl: t.String(),
-  uploadUrl: t.String(),
-  headers: t.Record(t.String(), t.String()),
-  expiresInSeconds: t.Number(),
-})
-
 function mapMediaError(error: MediaError, i18n: (text: string) => string) {
   switch (error) {
     case 'FILE_TOO_LARGE':
@@ -109,7 +100,7 @@ export function createFileRoutes(plugins: AdminPlugins) {
         isAdmin: true,
         body: PresignMediaUploadInputSchema,
         response: {
-          201: PresignResponseSchema,
+          201: FileModel.PresignFileResponseSchema,
           400: ErrorResponse,
           401: ErrorResponse,
           403: ErrorResponse,

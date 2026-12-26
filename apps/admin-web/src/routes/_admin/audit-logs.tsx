@@ -153,7 +153,7 @@ function AuditLogsPage() {
                 items.map((log) => (
                   <TableRow key={log.id}>
                     <TableCell className="text-muted-foreground">
-                      {new Date(log.createdAt as string).toLocaleString()}
+                      {new Date(log.createdAt).toLocaleString()}
                     </TableCell>
                     <TableCell className="font-mono text-xs">{log.action}</TableCell>
                     <TableCell>

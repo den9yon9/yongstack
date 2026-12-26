@@ -17,3 +17,26 @@ export const UpdateRoleInputSchema = Type.Object({
 export const SetRolePermissionsInputSchema = Type.Object({
   permissions: Type.Array(Type.String({ maxLength: 100 })),
 })
+
+// 响应白名单: RoleWithPermissions 是「角色行 + 权限码集合」的合成读模型,
+// 不从 roles 表整行派生(合成字段 permissions 无法 Type.Pick)。
+export const RoleResponseSchema = Type.Object({
+  code: Type.String(),
+  name: Type.String(),
+  description: Type.Union([Type.String(), Type.Null()]),
+  isSystem: Type.Boolean(),
+  permissions: Type.Array(Type.String()),
+})
+
+export const RoleListResponseSchema = Type.Object({
+  items: Type.Array(RoleResponseSchema),
+})
+
+export const PermissionListResponseSchema = Type.Object({
+  items: Type.Array(
+    Type.Object({
+      code: Type.String(),
+      description: Type.Union([Type.String(), Type.Null()]),
+    }),
+  ),
+})

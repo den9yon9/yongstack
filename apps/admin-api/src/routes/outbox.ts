@@ -85,7 +85,7 @@ export function createOutboxRoutes(plugins: AdminPlugins) {
         isAdmin: true,
         query: t.Object({ limit: t.Optional(t.Number({ minimum: 1, maximum: 1000 })) }),
         response: {
-          200: t.Object({ replayed: t.Number() }),
+          200: OutboxModel.OutboxReplayResponseSchema,
           401: ErrorResponse,
           403: ErrorResponse,
           429: ErrorResponse,

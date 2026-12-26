@@ -39,3 +39,8 @@ export const OutboxStatsResponseSchema = Type.Object({
   total: Type.Number(),
   oldestPendingAgeSeconds: Type.Union([Type.Number(), Type.Null()]),
 })
+
+// 批量重放: 只回告条数, 不暴露事件内容。
+export const OutboxReplayResponseSchema = Type.Object({
+  replayed: Type.Number(),
+})

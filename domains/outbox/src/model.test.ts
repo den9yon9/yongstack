@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { OutboxEventResponseSchema } from './model'
+import { OutboxEventResponseSchema, OutboxReplayResponseSchema } from './model'
 
 const FIELDS = [
   'attempts',
@@ -22,5 +22,11 @@ describe('OutboxEventResponseSchema', () => {
 
   test('不把 payload(含明文 token) 带进列表契约', () => {
     expect(Object.keys(OutboxEventResponseSchema.properties)).not.toContain('payload')
+  })
+})
+
+describe('OutboxReplayResponseSchema', () => {
+  test('只回告重放条数', () => {
+    expect(Object.keys(OutboxReplayResponseSchema.properties)).toEqual(['replayed'])
   })
 })

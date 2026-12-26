@@ -1,31 +1,10 @@
-import { Type } from '@sinclair/typebox'
 import { exportAuditLogs, listAuditLogs } from '@yongstack/audit'
-import { AuditLogListQuerySchema } from '@yongstack/audit/model'
+import { AuditLogListQuerySchema, AuditLogListResponseSchema } from '@yongstack/audit/model'
 import { hasPermission } from '@yongstack/session'
 import { ErrorResponse } from '@yongstack/shared'
 import { Elysia, status, t } from 'elysia'
 
 import { type AdminPlugins } from '../plugins'
-
-const AuditLogItemSchema = Type.Object({
-  id: Type.String(),
-  actorId: Type.Union([Type.String(), Type.Null()]),
-  action: Type.String(),
-  targetType: Type.String(),
-  targetId: Type.Union([Type.String(), Type.Null()]),
-  diff: Type.Record(Type.String(), Type.Unknown()),
-  ip: Type.Union([Type.String(), Type.Null()]),
-  userAgent: Type.Union([Type.String(), Type.Null()]),
-  requestId: Type.Union([Type.String(), Type.Null()]),
-  createdAt: Type.Unknown(),
-})
-
-const AuditLogListResponseSchema = Type.Object({
-  items: Type.Array(AuditLogItemSchema),
-  total: Type.Number(),
-  page: Type.Number(),
-  pageSize: Type.Number(),
-})
 
 export function createAuditRoutes(plugins: AdminPlugins) {
   return new Elysia({ name: 'audit-admin', prefix: '/admin' })

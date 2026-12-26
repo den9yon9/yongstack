@@ -1,28 +1,11 @@
-import { Type } from '@sinclair/typebox'
 import { updateSettingsWithAudit } from '@yongstack/admin-settings'
 import { hasPermission } from '@yongstack/session'
 import { listSettings } from '@yongstack/settings'
+import { SettingsResponseSchema, UpdateSettingsInputSchema } from '@yongstack/settings/model'
 import { assertNever, ErrorResponse, requestMeta } from '@yongstack/shared'
 import { Elysia, status } from 'elysia'
 
 import { type AdminPlugins } from '../plugins'
-
-const SettingItemSchema = Type.Object({
-  key: Type.String(),
-  value: Type.Unknown(),
-  description: Type.String(),
-  updatedBy: Type.Union([Type.String(), Type.Null()]),
-  version: Type.Number(),
-  updatedAt: Type.Unknown(),
-})
-
-const SettingsResponseSchema = Type.Object({
-  items: Type.Array(SettingItemSchema),
-})
-
-const UpdateSettingsInputSchema = Type.Object({
-  values: Type.Record(Type.String(), Type.Unknown()),
-})
 
 export function createSettingsRoutes(plugins: AdminPlugins) {
   return new Elysia({ name: 'settings-admin', prefix: '/admin' })

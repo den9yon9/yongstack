@@ -8,6 +8,9 @@ import {
 import { listPermissions, listRoles, type RoleWithPermissions } from '@yongstack/rbac'
 import {
   CreateRoleInputSchema,
+  PermissionListResponseSchema,
+  RoleListResponseSchema,
+  RoleResponseSchema,
   SetRolePermissionsInputSchema,
   UpdateRoleInputSchema,
 } from '@yongstack/rbac/model'
@@ -19,25 +22,6 @@ import { type AdminPlugins } from '../plugins'
 
 const RoleCodeParams = t.Object({
   code: t.String({ pattern: '^[a-z][a-z0-9_-]{1,63}$' }),
-})
-
-const RoleResponseSchema = t.Object({
-  code: t.String(),
-  name: t.String(),
-  description: t.Union([t.String(), t.Null()]),
-  isSystem: t.Boolean(),
-  permissions: t.Array(t.String()),
-})
-
-const RoleListResponseSchema = t.Object({ items: t.Array(RoleResponseSchema) })
-
-const PermissionListResponseSchema = t.Object({
-  items: t.Array(
-    t.Object({
-      code: t.String(),
-      description: t.Union([t.String(), t.Null()]),
-    }),
-  ),
 })
 
 function toRoleResponse(role: RoleWithPermissions) {
