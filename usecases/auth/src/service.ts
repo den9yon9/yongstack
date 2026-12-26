@@ -80,7 +80,7 @@ export async function registerAccount(
   client: DbClient,
   opts: { locale?: string } = {},
 ): Promise<Result<AuthenticatedAccess, RegisterUserError>> {
-  const created = await withTransaction(client, async (tx) => {
+  return withTransaction(client, async (tx) => {
     const result = await registerUser(input, tx, opts)
     if (result.isErr()) return err(result.error)
 
@@ -111,14 +111,11 @@ export async function registerAccount(
       },
     })
     const access = await getUserAccess(user.id, tx)
+    // 最近登录与注册同事务: 省一次往返, 注册成功即含 lastLoginAt
+    await updateLastLogin(user.id, tx)
+    user.lastLoginAt = new Date()
     return ok({ user, access })
   })
-  if (created.isErr()) return created
-
-  const { user, access } = created.value
-  await updateLastLogin(user.id, client)
-  user.lastLoginAt = new Date()
-  return ok({ user, access })
 }
 
 // app 端邮箱密码登录: 校验 → 邮箱验证策略 → 角色权限 → 语言/最近登录。
