@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import type { OutboxEvent, OutboxEventMap, OutboxEventName } from '@yongstack/outbox'
 import type { Logger } from '@yongstack/shared'
 
@@ -14,6 +16,12 @@ export interface NotificationDispatchOptions {
   emailQueue: EmailJobQueue
   appUrl: string
   logger: Logger
+}
+
+// jobId 承担 at-least-once 重放去重, 必须对同一令牌稳定;
+// 但 jobId 会出现在管理端队列列表/详情里, 明文令牌不能进 id —— 只放指纹。
+function tokenFingerprint(token: string): string {
+  return createHash('sha256').update(token).digest('hex').slice(0, 16)
 }
 
 // payload 从 jsonb 读回, 类型退化为 Record<string, unknown>;
@@ -97,7 +105,7 @@ export async function dispatchOutboxEvent(
           },
           ...(event.requestId === null ? {} : { requestId: event.requestId }),
         },
-        { jobId: `verify-email-${payload.userId}-${payload.token}` },
+        { jobId: `verify-email-${payload.userId}-${tokenFingerprint(payload.token)}` },
       )
       return
     }
@@ -121,7 +129,7 @@ export async function dispatchOutboxEvent(
           },
           ...(event.requestId === null ? {} : { requestId: event.requestId }),
         },
-        { jobId: `reset-password-${payload.token}` },
+        { jobId: `reset-password-${tokenFingerprint(payload.token)}` },
       )
       return
     }

@@ -87,6 +87,20 @@ const SchedulerRunResponseSchema = t.Object({ jobId: t.Union([t.String(), t.Null
 const SENSITIVE_KEY_RE = /(token|password|secret|authorization|cookie|passcode|otp|^code$)/i
 const URL_SECRET_QUERY_RE = /([?&](?:token|code|password|secret)=)[^&#\s]+/gi
 
+// failedReason/stacktrace 可能内嵌带 secret query 的 URL(如上游请求失败信息),
+// 与 payload 同一管道脱敏后再出接口; 列表项没有 stacktrace, 两者都可选。
+function redactQueueJob(job: { failedReason: string | null; stacktrace?: string[] }): {
+  failedReason: string | null
+  stacktrace?: string[]
+} {
+  return {
+    failedReason: job.failedReason === null ? null : (redactQueueValue(job.failedReason) as string),
+    ...(job.stacktrace === undefined
+      ? {}
+      : { stacktrace: job.stacktrace.map((line) => redactQueueValue(line) as string) }),
+  }
+}
+
 export function redactQueueValue(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') {
     return value.replace(URL_SECRET_QUERY_RE, '$1[REDACTED]')
@@ -184,7 +198,11 @@ export function createQueueRoutes(plugins: AdminPlugins) {
             getQueueJobCounts(queue),
           ])
           return {
-            items: items.map((job) => ({ ...job, id: job.id ?? null })),
+            items: items.map((job) => ({
+              ...job,
+              id: job.id ?? null,
+              ...redactQueueJob(job),
+            })),
             total: counts[query.state] ?? 0,
             page: query.page,
             pageSize: query.pageSize,
@@ -228,6 +246,7 @@ export function createQueueRoutes(plugins: AdminPlugins) {
           return {
             ...job,
             id: job.id ?? null,
+            ...redactQueueJob(job),
             data: redactQueueValue(job.data),
             opts: redactQueueValue(job.opts) as Record<string, unknown>,
             returnvalue: redactQueueValue(job.returnvalue),
