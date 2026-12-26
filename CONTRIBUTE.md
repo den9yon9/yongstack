@@ -35,7 +35,7 @@ packages/   shared / database / 基础设施（session|queue|redis|http|storage|
 
 - **审计算一个 domain**：`withAudit` 是「业务写 + audit 写」的同事务组合，必须放进 usecase。唯一例外是纯基础设施运维（如队列 job 重试/删除），可在 `apps/admin-api/src/routes/queue.ts` 调用 `recordAudit`，该例外不要扩散。
 - **usecase 是函数，不是「一个接口一个包」**：优先往已有包加函数（`account`、`admin-users`、`admin-roles`）；只有新业务边界（新表归属、独立生命周期、会被复用）才新建包。
-- **强制手段**：`eslint-rules/apps-orchestration.js` 会拦截 apps 路由中「同一文件 value-import ≥2 个 domain」「已调用 usecase 仍 import audit」「调用 `withAudit` / `withTransaction`」。规则是文件级，因此路由要按资源拆分。
+- **强制手段**：`eslint-rules/apps-orchestration.js` 会拦截 apps 路由中「同一文件 value-import ≥2 个 domain」「已调用 usecase 仍 import audit」「调用 `withAudit` / `withTransaction` / `withIdempotency`」。规则是文件级，因此路由要按资源拆分。
 
 ## 新增领域（domains/*）
 
@@ -72,12 +72,43 @@ packages/   shared / database / 基础设施（session|queue|redis|http|storage|
 
 跨域编排放这里，与 domain 相同的三文件结构（`pnpm gen usecase <name>` 生成骨架）。需要原子性时用 `withTransaction(client, fn)`（`@yongstack/database`）包住多个 domain 调用；回调内 `return err('CODE')` 会自动回滚整个事务（helper 内部转抛 abort 再还原为 err），DB 异常同理。域/用例内禁止直接调用 `.transaction(`（ESLint 强制）。
 
-**幂等**：`withIdempotency`（`@yongstack/idempotency`）为单事务语义——占位、业务写、结果回填同事务提交：
+**幂等**：`withIdempotency`（`@yongstack/idempotency`）为单事务语义——占位、业务写、结果回填同事务提交。幂等边界属于 usecase（apps 内调用会被 lint 拦截），控制器只透传 `Idempotency-Key` 头：
 
 ```ts
-const result = await withIdempotency({ scope, key, requestHash }, db, async (tx) => {
-  await requestPasswordReset(email, tx, { locale }) // 只写 DB，外部副作用走 outbox
-  return { statusCode: 202, body: {} }
+// usecases/account：幂等包装与业务编排在一起, 无 key 时退化为普通请求
+export async function requestPasswordResetWithIdempotency(
+  email: string,
+  client: DbClient,
+  opts: { locale?: string; idempotencyKey?: string } = {},
+): Promise<Result<void, ForgotPasswordError>> {
+  if (opts.idempotencyKey === undefined || opts.idempotencyKey.length === 0) {
+    await requestPasswordReset(email, client, { locale: opts.locale })
+    return ok(undefined)
+  }
+  const result = await withIdempotency(
+    {
+      scope: 'auth.forgot-password',
+      key: opts.idempotencyKey,
+      requestHash: hashIdempotencyRequest({ email }),
+    },
+    client,
+    async (tx) => {
+      await requestPasswordReset(email, tx, { locale: opts.locale }) // 只写 DB，外部副作用走 outbox
+      return { statusCode: 202, body: {} }
+    },
+  )
+  if (result.isErr()) return err(result.error)
+  return ok(undefined)
+}
+```
+
+```ts
+// apps/app-api/src/routes/user.ts：控制器只透传 key 头
+const result = await requestPasswordResetWithIdempotency(body.email, db, {
+  locale,
+  ...(headers['idempotency-key'] === undefined
+    ? {}
+    : { idempotencyKey: headers['idempotency-key'] }),
 })
 ```
 
