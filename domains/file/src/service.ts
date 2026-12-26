@@ -207,6 +207,26 @@ export async function permanentlyDeleteFile(id: string, client: DbClient): Promi
   await client.delete(schema.files).where(eq(schema.files.id, id))
 }
 
+// 清理任务用: 仅当行仍处于 pending(未被确认)时硬删, 返回 key 供对象删除。
+// 与 confirm 竞态时二者互斥——先到者胜: 行被清理任务删走则 confirm 落空(重新 presign),
+// confirm 先成功则本函数返回 null, 已确认的文件绝不会被清理掉。DB 行是对象生命周期的锚。
+export async function permanentlyDeletePendingFile(
+  id: string,
+  client: DbClient,
+): Promise<{ key: string } | null> {
+  const rows = await client
+    .delete(schema.files)
+    .where(
+      and(
+        eq(schema.files.id, id),
+        eq(schema.files.status, 'pending'),
+        isNull(schema.files.deletedAt),
+      ),
+    )
+    .returning({ key: schema.files.key })
+  return rows[0] ?? null
+}
+
 export async function attachFile(
   input: Static<typeof AttachFileInputSchema>,
   client: DbClient,

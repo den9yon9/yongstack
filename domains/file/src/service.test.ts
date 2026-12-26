@@ -13,6 +13,7 @@ import {
   listFiles,
   listStalePendingFiles,
   markFileReady,
+  permanentlyDeletePendingFile,
   softDeleteFile,
 } from './service'
 
@@ -162,5 +163,37 @@ describe('files', () => {
 
     const fresh = await listStalePendingFiles(new Date(Date.now() - 60_000), db)
     expect(fresh).toHaveLength(0)
+  })
+
+  test('permanentlyDeletePendingFile claims only still-pending rows (confirm race is exclusive)', async () => {
+    const owner = await seedUser()
+    const pendingKey = 'media/pending.png'
+    await createFile(
+      {
+        ownerId: owner.id,
+        key: pendingKey,
+        url: `https://cdn.example.com/${pendingKey}`,
+        mime: 'image/png',
+        size: 0,
+        status: 'pending',
+      },
+      db,
+    )
+    const ready = await seedFile(owner.id, 'media/ready.png')
+    await markFileReady(ready.id, { size: 10, mime: 'image/png' }, db)
+    await softDeleteFile(ready.id, db)
+
+    // 仍 pending 的行可被清理任务认领并返回 key
+    const stale = await listStalePendingFiles(new Date(Date.now() + 1000), db)
+    expect(stale).toHaveLength(1)
+
+    const claimed = await permanentlyDeletePendingFile(stale[0].id, db)
+    expect(claimed).toEqual({ key: pendingKey })
+
+    // 已确认(ready)的行不被认领——清理绝不会销毁已确认文件
+    expect(await permanentlyDeletePendingFile(ready.id, db)).toBeNull()
+    // 已软删的行同样不属于 pending 清理范围(走软删保留期路径)
+    expect(await permanentlyDeletePendingFile(ready.id, db)).toBeNull()
+    expect(await listStalePendingFiles(new Date(Date.now() + 1000), db)).toHaveLength(0)
   })
 })

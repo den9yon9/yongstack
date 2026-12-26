@@ -14,6 +14,7 @@ export {
   listStalePendingFiles,
   markFileReady,
   permanentlyDeleteFile,
+  permanentlyDeletePendingFile,
   softDeleteFile,
   softDeleteFileForActor,
 } from './service'
