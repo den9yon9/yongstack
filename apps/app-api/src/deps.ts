@@ -33,7 +33,7 @@ export interface AppOptions {
 export function createAppDeps(env: AppEnv): AppOptions {
   const logger = createLogger(env.LOG_LEVEL)
   return {
-    db: createDb(env.DATABASE_URL),
+    db: createDb(env.DATABASE_URL, { logger }),
     sessionRedis: createSessionRedisClient(env.REDIS_SESSION_URL),
     storage: createStorage(env),
     sms: createSmsProvider({ provider: env.SMS_PROVIDER, signName: env.SMS_SIGN_NAME }, logger),

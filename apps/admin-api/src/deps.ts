@@ -34,7 +34,7 @@ export interface AdminAppOptions {
 export function createAdminDeps(env: AdminEnv): AdminAppOptions {
   const logger = createLogger(env.LOG_LEVEL)
   return {
-    db: createDb(env.DATABASE_URL),
+    db: createDb(env.DATABASE_URL, { logger }),
     sessionRedis: createSessionRedisClient(env.REDIS_SESSION_URL),
     queueRedis: createQueueRedisClient(env.REDIS_QUEUE_URL),
     storage: createStorage(env),
