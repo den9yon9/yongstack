@@ -51,7 +51,7 @@ export async function registerWorkers(env: WorkerEnv, logger: Logger): Promise<W
   const maintenanceQueue = createQueue(MAINTENANCE_QUEUE_NAME, { redisUrl: env.REDIS_QUEUE_URL })
 
   // 共享同一个连接池: outbox 与 file cleanup 复用, 由本组装根统一关闭
-  const sharedDb: Db = createDb(env.DATABASE_URL)
+  const sharedDb: Db = createDb(env.DATABASE_URL, { logger })
   const outboxWorker = registerOutboxWorker(env, emailQueue, sharedDb, logger)
   const maintenanceWorker = registerMaintenanceWorker(env, sharedDb, logger)
   await registerMaintenanceSchedulers(maintenanceQueue)
@@ -87,13 +87,16 @@ export async function registerWorkers(env: WorkerEnv, logger: Logger): Promise<W
     },
     outboxStats: () => getOutboxStats(sharedDb),
     close: async () => {
-      // 先停 BullMQ worker 与队列, 再停轮询任务(等在途一轮), 最后关 DB
+      // 关闭顺序即正确性: 轮询任务会向 emailQueue 投递, 必须先停(并等在途一轮
+      // 跑完), 否则 SIGTERM 期间在途的 add() 落在已关闭的队列上失败, markFailed
+      // 白白递增 attempts, 连续部署可能把健康事件打成 failed。
+      // 之后按 worker → queue → DB 收尾: worker.close 先排干在途 job。
+      await outboxWorker.close()
+      if (fileCleanupWorker) await fileCleanupWorker.close()
       await emailWorker.close()
       await emailQueue.close()
       await maintenanceWorker.close()
       await maintenanceQueue.close()
-      await outboxWorker.close()
-      if (fileCleanupWorker) await fileCleanupWorker.close()
       await closeDb(sharedDb)
     },
   }
